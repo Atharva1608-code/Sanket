@@ -1,0 +1,326 @@
+"""Single-hand ASL Alphabet landmark extraction and normalization.
+
+Pure NumPy normalization and sampling helpers do not import MediaPipe or OpenCV.
+MediaPipe and OpenCV are imported lazily inside the functions that need them.
+"""
+
+import json
+import logging
+import random
+import string
+import sys
+from collections import Counter
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from sanket.config import (
+    DEFAULT_DET_CONFIDENCE,
+    HAND_FEATURE_DIM,
+    HAND_MODEL_FILE,
+    HAND_MODEL_URL,
+    MP_MODELS_DIR,
+)
+from sanket.features import ensure_model
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_ALPHABET_CLASSES: tuple[str, ...] = tuple(string.ascii_uppercase)
+IMAGE_EXTENSIONS: tuple[str, ...] = (".jpg", ".jpeg", ".png")
+NORMALIZATION_SPEC: str = (
+    "21 hand landmarks in pixels (x*w, y*h, z*w); subtract wrist (landmark 0); "
+    "divide by Euclidean distance from wrist (0) to middle-finger MCP (9); "
+    "zero vector returned if distance <= 1e-6"
+)
+
+# Standard 21-point MediaPipe hand skeleton connections (no mp.solutions dependency).
+HAND_CONNECTIONS: tuple[tuple[int, int], ...] = (
+    (0, 1), (1, 2), (2, 3), (3, 4),        # thumb
+    (0, 5), (5, 6), (6, 7), (7, 8),        # index
+    (5, 9), (9, 10), (10, 11), (11, 12),   # middle
+    (9, 13), (13, 14), (14, 15), (15, 16), # ring
+    (13, 17), (0, 17), (17, 18), (18, 19), (19, 20),  # pinky & palm
+)
+
+
+def parse_class_list(raw: str | Sequence[str] | None) -> list[str]:
+    """Parse comma- or space-separated class names, defaulting to A-Z."""
+    if raw is None:
+        return list(DEFAULT_ALPHABET_CLASSES)
+    if isinstance(raw, str):
+        items = [part.strip() for part in raw.split(",") if part.strip()]
+    else:
+        items = []
+        for entry in raw:
+            items.extend(part.strip() for part in str(entry).split(",") if part.strip())
+    if not items:
+        raise ValueError("Class list cannot be empty")
+    return items
+
+
+def normalize_single_hand(hand_pts_px: np.ndarray, eps: float = 1e-6) -> np.ndarray:
+    """Normalize `(21, 3)` hand landmarks relative to wrist and middle-finger MCP distance.
+
+    Returns a length-63 float32 vector. If the wrist-to-MCP distance is `<= eps`,
+    returns a zero vector instead of dividing by zero.
+    """
+    pts = np.asarray(hand_pts_px, dtype=np.float32)
+    if pts.shape != (21, 3):
+        raise ValueError(f"Expected hand points shape (21, 3), got {pts.shape}")
+    rel = pts - pts[0]
+    scale = float(np.linalg.norm(rel[9]))
+    if scale <= eps:
+        return np.zeros(HAND_FEATURE_DIM, dtype=np.float32)
+    return (rel / scale).astype(np.float32).flatten()
+
+
+def sample_class_images(
+    src_dir: Path,
+    classes: Sequence[str],
+    per_class: int,
+    seed: int = 0,
+) -> dict[str, list[Path]]:
+    """Deterministically sample up to `per_class` images per class directory."""
+    src_dir = Path(src_dir)
+    rng = random.Random(seed)
+    sampled: dict[str, list[Path]] = {}
+    for cls in classes:
+        cls_dir = src_dir / cls
+        if not cls_dir.is_dir():
+            raise FileNotFoundError(f"Class directory not found: {cls_dir}")
+        images = sorted(
+            p for p in cls_dir.iterdir()
+            if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
+        )
+        if not images:
+            raise FileNotFoundError(f"No images found in {cls_dir}")
+        if per_class >= len(images):
+            sampled[cls] = list(images)
+        else:
+            sampled[cls] = rng.sample(images, k=per_class)
+    return sampled
+
+
+def make_single_hand_landmarker(
+    det: float = DEFAULT_DET_CONFIDENCE,
+    pres: float | None = None,
+    model_dir: Path = MP_MODELS_DIR,
+) -> tuple[Any, Any]:
+    """Create a MediaPipe Tasks HandLandmarker configured for single-hand IMAGE mode.
+
+    Reuses `sanket.features.ensure_model` and properly wires `det` and `pres`
+    into `HandLandmarkerOptions`.
+    """
+    import mediapipe as mp
+    from mediapipe.tasks import python as mp_tasks
+    from mediapipe.tasks.python import vision
+
+    pres_conf = det if pres is None else pres
+    print("python", sys.version.split()[0], "| mediapipe", mp.__version__)
+    hand_path = ensure_model(HAND_MODEL_URL, model_dir=model_dir)
+
+    def build(with_mode: bool) -> Any:
+        mode = {"running_mode": vision.RunningMode.IMAGE} if with_mode else {}
+        return vision.HandLandmarker.create_from_options(
+            vision.HandLandmarkerOptions(
+                base_options=mp_tasks.BaseOptions(model_asset_path=str(hand_path)),
+                num_hands=1,
+                min_hand_detection_confidence=det,
+                min_hand_presence_confidence=pres_conf,
+                **mode,
+            )
+        )
+
+    try:
+        hands = build(True)
+    except Exception as exc:
+        logger.warning("Creating HandLandmarker with running_mode failed: %r -> retrying", exc)
+        hands = build(False)
+
+    blank = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.zeros((200, 200, 3), np.uint8))
+    hr = hands.detect(blank)
+    print(f"smoke test OK: {type(hr).__name__} {len(hr.hand_landmarks)}")
+    return mp, hands
+
+
+def detect_hand_in_rgb(
+    rgb: np.ndarray,
+    mp: Any,
+    hands: Any,
+) -> tuple[np.ndarray, np.ndarray, str, float] | None:
+    """Detect a single hand in an RGB image.
+
+    Returns `(features_63, pts_px_21x3, handedness_label, handedness_score)` or `None`.
+    """
+    h, w = rgb.shape[:2]
+    mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
+    result = hands.detect(mp_img)
+    if not result.hand_landmarks:
+        return None
+    lms = result.hand_landmarks[0]
+    pts_px = np.array([[lm.x * w, lm.y * h, lm.z * w] for lm in lms], dtype=np.float32)
+    features = normalize_single_hand(pts_px)
+    if result.handedness and result.handedness[0]:
+        label = str(result.handedness[0][0].category_name)
+        score = float(result.handedness[0][0].score)
+    else:
+        label = "Unknown"
+        score = 0.0
+    return features, pts_px, label, score
+
+
+def extract_alphabet(
+    src_dir: Path,
+    out_dir: Path,
+    *,
+    classes: Sequence[str] = DEFAULT_ALPHABET_CLASSES,
+    per_class: int = 300,
+    det: float = DEFAULT_DET_CONFIDENCE,
+    seed: int = 0,
+    model_dir: Path = MP_MODELS_DIR,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Sample ASL Alphabet images, extract 63-dim hand landmarks, and save dataset files."""
+    src_dir = Path(src_dir)
+    out_dir = Path(out_dir)
+    ordered_classes = sorted(classes)
+    sampled = sample_class_images(src_dir, ordered_classes, per_class=per_class, seed=seed)
+
+    total_planned = sum(len(v) for v in sampled.values())
+    print(
+        f"Source: {src_dir} | classes: {len(ordered_classes)} | "
+        f"per_class: {per_class} | total images: {total_planned} | det={det} | seed={seed}"
+    )
+    if dry_run:
+        for cls in ordered_classes:
+            print(f"  {cls}: {len(sampled[cls])} images sampled")
+        return {"classes": ordered_classes, "total_planned": total_planned, "dry_run": True}
+
+    import cv2
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    mp, hands = make_single_hand_landmarker(det=det, pres=det, model_dir=model_dir)
+
+    X_list: list[np.ndarray] = []
+    y_list: list[int] = []
+    source_files: list[str] = []
+    handedness_list: list[str] = []
+    handedness_scores: list[float] = []
+    report_rows: list[dict[str, Any]] = []
+    label_to_id = {cls: i for i, cls in enumerate(ordered_classes)}
+
+    try:
+        for cls in ordered_classes:
+            paths = sampled[cls]
+            found = 0
+            hd_counter: Counter[str] = Counter()
+            for img_path in paths:
+                bgr = cv2.imread(str(img_path))
+                if bgr is None:
+                    logger.warning("Failed to read image: %s", img_path)
+                    continue
+                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                det_res = detect_hand_in_rgb(rgb, mp, hands)
+                if det_res is None:
+                    continue
+                feat, _pts_px, hd_label, hd_score = det_res
+                X_list.append(feat)
+                y_list.append(label_to_id[cls])
+                source_files.append(f"{cls}/{img_path.name}")
+                handedness_list.append(hd_label)
+                handedness_scores.append(hd_score)
+                hd_counter[hd_label] += 1
+                found += 1
+
+            tried = len(paths)
+            rate = (found / tried) if tried > 0 else 0.0
+            other_cnt = sum(
+                cnt for lbl, cnt in hd_counter.items() if lbl not in ("Left", "Right")
+            )
+            report_rows.append(
+                {
+                    "class": cls,
+                    "tried": tried,
+                    "found": found,
+                    "rate": round(rate, 4),
+                    "left_count": int(hd_counter.get("Left", 0)),
+                    "right_count": int(hd_counter.get("Right", 0)),
+                    "other_count": int(other_cnt),
+                }
+            )
+    finally:
+        hands.close()
+
+    report_df = pd.DataFrame(report_rows)
+    total_tried = int(report_df["tried"].sum())
+    total_found = int(report_df["found"].sum())
+    overall_rate = (total_found / total_tried) if total_tried > 0 else 0.0
+
+    print("\n=== Detection rate & handedness table ===")
+    print(report_df.to_string(index=False))
+    print(
+        f"\nOVERALL: found {total_found}/{total_tried} "
+        f"({overall_rate * 100:.1f}%) | "
+        f"Left={int(report_df['left_count'].sum())} "
+        f"Right={int(report_df['right_count'].sum())} "
+        f"Other={int(report_df['other_count'].sum())}"
+    )
+
+    X_arr = (
+        np.stack(X_list).astype(np.float32)
+        if X_list
+        else np.zeros((0, HAND_FEATURE_DIM), dtype=np.float32)
+    )
+    y_arr = np.array(y_list, dtype=np.int64)
+    class_names_arr = np.array(ordered_classes)
+    source_files_arr = np.array(source_files)
+    handedness_arr = np.array(handedness_list)
+    handedness_score_arr = np.array(handedness_scores, dtype=np.float32)
+
+    np.savez_compressed(
+        out_dir / "alphabet_landmarks.npz",
+        X=X_arr,
+        y=y_arr,
+        class_names=class_names_arr,
+        source_files=source_files_arr,
+        handedness=handedness_arr,
+        handedness_score=handedness_score_arr,
+    )
+    with (out_dir / "labels.json").open("w", encoding="utf-8") as fh:
+        json.dump(label_to_id, fh, indent=2)
+
+    spec: dict[str, Any] = {
+        "mediapipe_version": str(mp.__version__),
+        "api": "tasks (HandLandmarker)",
+        "model_file": HAND_MODEL_FILE,
+        "num_hands": 1,
+        "det_confidence": float(det),
+        "pres_confidence": float(det),
+        "feature_dim": HAND_FEATURE_DIM,
+        "normalization": NORMALIZATION_SPEC,
+        "per_class": int(per_class),
+        "seed": int(seed),
+        "classes": ordered_classes,
+        "total_tried": total_tried,
+        "total_found": total_found,
+        "overall_rate": round(overall_rate, 4),
+    }
+    with (out_dir / "feature_spec.json").open("w", encoding="utf-8") as fh:
+        json.dump(spec, fh, indent=2)
+
+    report_df.to_csv(out_dir / "detection_report.csv", index=False)
+    print(
+        f"Saved alphabet_landmarks.npz {X_arr.shape}, labels.json, "
+        f"feature_spec.json, detection_report.csv to {out_dir}"
+    )
+
+    return {
+        "X": X_arr,
+        "y": y_arr,
+        "labels": label_to_id,
+        "report": report_df,
+        "feature_spec": spec,
+    }

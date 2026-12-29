@@ -1,0 +1,85 @@
+"""CLI entrypoint for extracting ASL Alphabet single-hand landmarks."""
+
+import argparse
+from pathlib import Path
+
+from sanket.alphabet import extract_alphabet, parse_class_list
+from sanket.config import (
+    ASL_ALPHABET_TRAIN_DIR,
+    DATA_DIR,
+    DEFAULT_DET_CONFIDENCE,
+    MP_MODELS_DIR,
+)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse command-line arguments."""
+    parser = argparse.ArgumentParser(
+        description="Extract 63-dim single-hand landmarks from ASL Alphabet images."
+    )
+    parser.add_argument(
+        "--src",
+        type=Path,
+        default=ASL_ALPHABET_TRAIN_DIR,
+        help="Path to asl_alphabet_train folder (default: config.ASL_ALPHABET_TRAIN_DIR).",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=DATA_DIR / "alphabet_data",
+        help="Output directory (default: data/alphabet_data).",
+    )
+    parser.add_argument(
+        "--per-class",
+        type=int,
+        default=300,
+        help="Number of random images to sample per class (default: 300).",
+    )
+    parser.add_argument(
+        "--classes",
+        nargs="+",
+        default=None,
+        help="Classes to extract, space- or comma-separated (default: A-Z only).",
+    )
+    parser.add_argument(
+        "--det",
+        type=float,
+        default=DEFAULT_DET_CONFIDENCE,
+        help="MediaPipe hand detection and presence confidence (default: 0.5).",
+    )
+    parser.add_argument("--seed", type=int, default=0, help="Random seed (default: 0).")
+    parser.add_argument(
+        "--model-dir",
+        type=Path,
+        default=MP_MODELS_DIR,
+        help="Directory containing hand_landmarker.task (default: mp_models).",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="List sampled counts without running MediaPipe or writing files.",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run ASL Alphabet landmark extraction."""
+    args = parse_args(argv)
+    if args.per_class <= 0:
+        raise ValueError("--per-class must be >= 1")
+    classes = parse_class_list(args.classes)
+    extract_alphabet(
+        src_dir=args.src,
+        out_dir=args.out,
+        classes=classes,
+        per_class=args.per_class,
+        det=args.det,
+        seed=args.seed,
+        model_dir=args.model_dir,
+        dry_run=args.dry_run,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
