@@ -1,0 +1,13 @@
+# Sanket project rules
+- Project: Sanket, a webcam ASL translator (sign to text first; speech and text-to-sign later). Windows laptop (project at D:\Sanket), CPU only, Python 3.12, PowerShell. Training runs on a shared Slurm cluster; the live app runs on the laptop.
+- Landmarks only, no image models in the live path. Use MediaPipe's Tasks API (HandLandmarker, PoseLandmarker with .task files), never legacy mp.solutions. Pin mediapipe==0.10.35 everywhere, because landmark geometry differs between versions and APIs.
+- Reusable logic lives in src/sanket/*.py. Notebooks are only for exploration and evaluation, import from src/, and are never committed with outputs. Anything needing a webcam or display is a plain script.
+- MediaPipe and OpenCV are imported lazily and only in feature-extraction modules, so training code runs without MediaPipe.
+- Scripts run non-interactively: command-line arguments, no input(), no hard-coded paths, set random seeds, log to CSV, print per-class results.
+- Use pathlib and cross-platform code. Config values live in src/sanket/config.py or configs/*.yaml, not as magic numbers.
+- Never commit data/, models/, logs/, .venv/, raw videos, images, or weights. Never write secrets, tokens, hostnames, or keys anywhere.
+- Never delete my files. Moving files needs my approval of an exact move list first.
+- Behavior-preserving refactors must prove equivalence with a test or comparison script. Never silently change feature layout, normalization, or defaults.
+- No placeholder files or empty future modules. Type hints, short docstrings, small functions, logging module in library code.
+- Work one step at a time. After each step: stop, say how to run and verify it, list what you could not test, suggest a git commit message, and wait for my confirmation. If something fails, show the error and fix the cause. Never fake results.
+- Do not use the browser tool. Do not build beyond the current step.

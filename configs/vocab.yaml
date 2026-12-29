@@ -1,0 +1,44 @@
+vocab:
+  HELLO:
+    - hello
+  MY:
+    - my
+  NAME:
+    - name
+  TEAM:
+    - team
+  WE:
+    - we
+  BUILD:
+    - building
+    - make
+  PROJECT:
+    - project
+  ME:
+    - me
+  YOU:
+    - you
+  THANK_YOU:
+    - thank you
+    - thank_you
+    - thankyou
+    - thank
+  LOVE:
+    - love
+  FOREVER:
+    - forever1
+    - forever2
+  ALWAYS:
+    - always
+
+search_hints:
+  BUILD:
+    - build
+    - construct
+    - make
+    - creat
+  FOREVER:
+    - forever
+    - ever
+    - perman
+    - eternal
