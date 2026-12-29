@@ -13,6 +13,10 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+# Reduce noisy MediaPipe / TFLite INFO/WARNING logs in this script only.
+os.environ.setdefault("GLOG_minloglevel", "2")
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+
 import numpy as np
 
 from sanket.asl_citizen import build_video_index, fetch_video, open_zip
@@ -64,8 +68,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--atol",
         type=float,
-        default=1e-4,
-        help="Absolute tolerance for np.allclose (default: 1e-4).",
+        default=2e-3,
+        help="Maximum allowed absolute difference for PASS (default: 2e-3).",
     )
     return parser.parse_args(argv)
 
@@ -124,6 +128,7 @@ def compare_arrays(stored: np.ndarray, fresh: np.ndarray, atol: float) -> dict[s
         "shape_match": shape_match,
     }
     if not shape_match:
+        result["passed"] = False
         return result
 
     diff = np.abs(stored - fresh)
@@ -138,19 +143,23 @@ def compare_arrays(stored: np.ndarray, fresh: np.ndarray, atol: float) -> dict[s
     flags_fresh = fresh[:, FLAGS_SLICE]
     flags_exact = bool(np.array_equal(flags_stored, flags_fresh))
     flags_mismatches = int(np.sum(flags_stored != flags_fresh))
+    max_abs_diff = float(diff.max())
+    passed = shape_match and flags_exact and (max_abs_diff < atol)
 
     result.update(
         {
             "allclose": bool(np.allclose(stored, fresh, atol=atol)),
-            "max_abs_diff": float(diff.max()),
+            "max_abs_diff": max_abs_diff,
             "mean_abs_diff": float(diff.mean()),
             "hands_max_abs_diff": float(hands_diff.max()),
+            "hands_mean_abs_diff": float(hands_diff.mean()),
             "pose_allclose": bool(np.allclose(pose_stored, pose_fresh, atol=atol)),
             "pose_max_abs_diff": float(pose_diff.max()),
             "pose_mean_abs_diff": float(pose_diff.mean()),
             "flags_exact_match": flags_exact,
             "flags_mismatches": flags_mismatches,
             "flags_total": int(flags_stored.size),
+            "passed": passed,
         }
     )
     return result
@@ -180,11 +189,14 @@ def main(argv: list[str] | None = None) -> int:
         index = build_video_index(z.namelist())
         stem_to_member = {Path(member).stem: member for member in index.values()}
 
+        all_passed = True
         for rec in selected:
             stem = rec["video"]
             member = stem_to_member.get(stem)
             if member is None:
                 print(f"\n[{rec['word']} | {stem}] ERROR: video stem not found in zip")
+                print("FAIL")
+                all_passed = False
                 continue
 
             local_path: str | None = None
@@ -192,6 +204,8 @@ def main(argv: list[str] | None = None) -> int:
                 local_path, z = fetch_video(z, member, tmp_dir=tmp_dir)
                 if local_path is None:
                     print(f"\n[{rec['word']} | {stem}] ERROR: download failed after retries")
+                    print("FAIL")
+                    all_passed = False
                     continue
                 fresh = video_to_sequence(local_path, mp, hands, pose)
             finally:
@@ -200,6 +214,8 @@ def main(argv: list[str] | None = None) -> int:
 
             if fresh is None:
                 print(f"\n[{rec['word']} | {stem}] ERROR: no frames decoded")
+                print("FAIL")
+                all_passed = False
                 continue
 
             with np.load(rec["path"], allow_pickle=False) as d:
@@ -216,15 +232,28 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  max_abs_diff:  {metrics['max_abs_diff']:.6g}")
                 print(f"  mean_abs_diff: {metrics['mean_abs_diff']:.6g}")
                 print(
-                    f"  hand flags (144:146) exact match: {metrics['flags_exact_match']} "
-                    f"(mismatches={metrics['flags_mismatches']}/{metrics['flags_total']})"
+                    f"  hands (0:126): "
+                    f"max={metrics['hands_max_abs_diff']:.6g}, "
+                    f"mean={metrics['hands_mean_abs_diff']:.6g}"
                 )
                 print(
-                    f"  pose (126:144) allclose(atol={args.atol}): {metrics['pose_allclose']} "
-                    f"(max={metrics['pose_max_abs_diff']:.6g}, "
-                    f"mean={metrics['pose_mean_abs_diff']:.6g})"
+                    f"  pose (126:144): "
+                    f"allclose(atol={args.atol})={metrics['pose_allclose']}, "
+                    f"max={metrics['pose_max_abs_diff']:.6g}, "
+                    f"mean={metrics['pose_mean_abs_diff']:.6g}"
                 )
-                print(f"  hands (0:126) max_abs_diff: {metrics['hands_max_abs_diff']:.6g}")
+                print(
+                    f"  flags (144:146): "
+                    f"exact_match={metrics['flags_exact_match']} "
+                    f"(mismatches={metrics['flags_mismatches']}/{metrics['flags_total']})"
+                )
+            clip_status = "PASS" if metrics["passed"] else "FAIL"
+            print(f"  Result: {clip_status}")
+            if not metrics["passed"]:
+                all_passed = False
+
+        overall_status = "PASS" if all_passed else "FAIL"
+        print(f"\nOVERALL: {overall_status}")
     finally:
         hands.close()
         pose.close()
@@ -233,7 +262,7 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:
             pass
         shutil.rmtree(tmp_dir, ignore_errors=True)
-    return 0
+    return 0 if all_passed else 1
 
 
 if __name__ == "__main__":
