@@ -104,6 +104,54 @@ def sample_class_images(
     return sampled
 
 
+def ordered_class_pool(
+    src_dir: Path,
+    classes: Sequence[str],
+    seed: int = 0,
+) -> dict[str, list[Path]]:
+    """Return a reproducibly shuffled full image pool for each class directory."""
+    src_dir = Path(src_dir)
+    rng = random.Random(seed)
+    pools: dict[str, list[Path]] = {}
+    for cls in classes:
+        cls_dir = src_dir / cls
+        if not cls_dir.is_dir():
+            raise FileNotFoundError(f"Class directory not found: {cls_dir}")
+        images = sorted(
+            p for p in cls_dir.iterdir()
+            if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
+        )
+        if not images:
+            raise FileNotFoundError(f"No images found in {cls_dir}")
+        pool = list(images)
+        rng.shuffle(pool)
+        pools[cls] = pool
+    return pools
+
+
+def collect_class_samples(
+    paths: Sequence[Path],
+    detect_fn: Any,
+    target_found: int | None = None,
+) -> tuple[list[tuple[Path, Any]], int]:
+    """Iterate `paths` calling `detect_fn(path)` until `target_found` hits or exhausted.
+
+    Returns `(detections, tried)` where `detections` is a list of `(path, result)`
+    for every call where `detect_fn(path)` did not return `None`.
+    """
+    detections: list[tuple[Path, Any]] = []
+    tried = 0
+    for path in paths:
+        if target_found is not None and len(detections) >= target_found:
+            break
+        tried += 1
+        result = detect_fn(path)
+        if result is None:
+            continue
+        detections.append((path, result))
+    return detections, tried
+
+
 def make_single_hand_landmarker(
     det: float = DEFAULT_DET_CONFIDENCE,
     pres: float | None = None,
@@ -178,26 +226,47 @@ def extract_alphabet(
     *,
     classes: Sequence[str] = DEFAULT_ALPHABET_CLASSES,
     per_class: int = 300,
+    target_found: int | None = None,
+    upscale: float = 1.0,
     det: float = DEFAULT_DET_CONFIDENCE,
     seed: int = 0,
     model_dir: Path = MP_MODELS_DIR,
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """Sample ASL Alphabet images, extract 63-dim hand landmarks, and save dataset files."""
+    if upscale <= 0:
+        raise ValueError("--upscale must be > 0")
+    if target_found is not None and target_found <= 0:
+        raise ValueError("--target-found must be >= 1")
+
     src_dir = Path(src_dir)
     out_dir = Path(out_dir)
     ordered_classes = sorted(classes)
-    sampled = sample_class_images(src_dir, ordered_classes, per_class=per_class, seed=seed)
+    if target_found is None:
+        sampled = sample_class_images(src_dir, ordered_classes, per_class=per_class, seed=seed)
+        plan_desc = f"per_class: {per_class} | total images: {sum(len(v) for v in sampled.values())}"
+    else:
+        sampled = ordered_class_pool(src_dir, ordered_classes, seed=seed)
+        plan_desc = (
+            f"target_found: {target_found} | "
+            f"total pool: {sum(len(v) for v in sampled.values())}"
+        )
 
     total_planned = sum(len(v) for v in sampled.values())
     print(
         f"Source: {src_dir} | classes: {len(ordered_classes)} | "
-        f"per_class: {per_class} | total images: {total_planned} | det={det} | seed={seed}"
+        f"{plan_desc} | upscale={upscale} | det={det} | seed={seed}"
     )
     if dry_run:
         for cls in ordered_classes:
-            print(f"  {cls}: {len(sampled[cls])} images sampled")
-        return {"classes": ordered_classes, "total_planned": total_planned, "dry_run": True}
+            print(f"  {cls}: {len(sampled[cls])} images available")
+        return {
+            "classes": ordered_classes,
+            "total_planned": total_planned,
+            "target_found": target_found,
+            "upscale": float(upscale),
+            "dry_run": True,
+        }
 
     import cv2
 
@@ -212,20 +281,32 @@ def extract_alphabet(
     report_rows: list[dict[str, Any]] = []
     label_to_id = {cls: i for i, cls in enumerate(ordered_classes)}
 
+    def _detect_path(img_path: Path) -> tuple[np.ndarray, np.ndarray, str, float] | None:
+        bgr = cv2.imread(str(img_path))
+        if bgr is None:
+            logger.warning("Failed to read image: %s", img_path)
+            return None
+        if upscale != 1.0:
+            bgr = cv2.resize(
+                bgr,
+                None,
+                fx=upscale,
+                fy=upscale,
+                interpolation=cv2.INTER_CUBIC,
+            )
+        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+        return detect_hand_in_rgb(rgb, mp, hands)
+
     try:
         for cls in ordered_classes:
             paths = sampled[cls]
-            found = 0
+            detections, tried = collect_class_samples(
+                paths,
+                _detect_path,
+                target_found=target_found,
+            )
             hd_counter: Counter[str] = Counter()
-            for img_path in paths:
-                bgr = cv2.imread(str(img_path))
-                if bgr is None:
-                    logger.warning("Failed to read image: %s", img_path)
-                    continue
-                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-                det_res = detect_hand_in_rgb(rgb, mp, hands)
-                if det_res is None:
-                    continue
+            for img_path, det_res in detections:
                 feat, _pts_px, hd_label, hd_score = det_res
                 X_list.append(feat)
                 y_list.append(label_to_id[cls])
@@ -233,9 +314,8 @@ def extract_alphabet(
                 handedness_list.append(hd_label)
                 handedness_scores.append(hd_score)
                 hd_counter[hd_label] += 1
-                found += 1
 
-            tried = len(paths)
+            found = len(detections)
             rate = (found / tried) if tried > 0 else 0.0
             other_cnt = sum(
                 cnt for lbl, cnt in hd_counter.items() if lbl not in ("Left", "Right")
@@ -299,9 +379,11 @@ def extract_alphabet(
         "num_hands": 1,
         "det_confidence": float(det),
         "pres_confidence": float(det),
+        "upscale": float(upscale),
         "feature_dim": HAND_FEATURE_DIM,
         "normalization": NORMALIZATION_SPEC,
         "per_class": int(per_class),
+        "target_found": int(target_found) if target_found is not None else None,
         "seed": int(seed),
         "classes": ordered_classes,
         "total_tried": total_tried,

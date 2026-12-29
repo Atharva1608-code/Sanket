@@ -36,6 +36,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Number of random images to sample per class (default: 300).",
     )
     parser.add_argument(
+        "--target-found",
+        type=int,
+        default=None,
+        help="If set, sample in seeded order until N hands are found per class (default: off).",
+    )
+    parser.add_argument(
+        "--upscale",
+        type=float,
+        default=1.0,
+        help="Resize images by factor F with INTER_CUBIC before detection (default: 1.0).",
+    )
+    parser.add_argument(
         "--classes",
         nargs="+",
         default=None,
@@ -67,12 +79,18 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.per_class <= 0:
         raise ValueError("--per-class must be >= 1")
+    if args.target_found is not None and args.target_found <= 0:
+        raise ValueError("--target-found must be >= 1")
+    if args.upscale <= 0:
+        raise ValueError("--upscale must be > 0")
     classes = parse_class_list(args.classes)
     extract_alphabet(
         src_dir=args.src,
         out_dir=args.out,
         classes=classes,
         per_class=args.per_class,
+        target_found=args.target_found,
+        upscale=args.upscale,
         det=args.det,
         seed=args.seed,
         model_dir=args.model_dir,
