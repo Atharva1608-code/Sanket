@@ -8,9 +8,7 @@ version = "0.1.0"
 description = "Webcam ASL translator using MediaPipe hand and body landmarks"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = [
-    "pyyaml",
-]
+dependencies = []
 
 [tool.setuptools.packages.find]
 where = ["src"]
