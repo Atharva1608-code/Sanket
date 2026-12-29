@@ -23,6 +23,8 @@ ASL_ALPHABET_TRAIN_DIR: Path = (
 ASL_ALPHABET_TEST_DIR: Path = (
     ASL_ALPHABET_DIR / "asl_alphabet_test" / "asl_alphabet_test"
 )
+OWN_LETTERS_DIR: Path = DATA_DIR / "own_letters"
+OWN_LETTER_CLASSES: tuple[str, ...] = ("T", "A", "R", "U", "N", "S", "K", "E", "8", "IDLE")
 MP_MODELS_DIR: Path = PROJECT_ROOT / "mp_models"
 MODELS_DIR: Path = PROJECT_ROOT / "models"
 LOGS_DIR: Path = PROJECT_ROOT / "logs"

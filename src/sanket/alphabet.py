@@ -220,6 +220,38 @@ def detect_hand_in_rgb(
     return features, pts_px, label, score
 
 
+def extract_single_hand_features(
+    rgb: np.ndarray,
+    hands: Any,
+    mp: Any = None,
+    *,
+    return_landmarks: bool = False,
+) -> (
+    tuple[np.ndarray | None, str, float]
+    | tuple[np.ndarray | None, np.ndarray | None, str, float]
+):
+    """Extract normalized 63-dim single-hand features from an RGB frame.
+
+    Single shared code path used by alphabet extraction, the webcam recorder,
+    and the live app. When `return_landmarks=False` (default), returns
+    `(features_63_or_None, handedness_label, handedness_score)`.
+    When `return_landmarks=True`, returns
+    `(features_63_or_None, pts_px_21x3_or_None, handedness_label, handedness_score)`.
+    """
+    if mp is None:
+        import mediapipe as mp  # lazy import
+
+    det_res = detect_hand_in_rgb(rgb, mp, hands)
+    if det_res is None:
+        if return_landmarks:
+            return None, None, "", 0.0
+        return None, "", 0.0
+    feat, pts_px, label, score = det_res
+    if return_landmarks:
+        return feat, pts_px, label, score
+    return feat, label, score
+
+
 def extract_alphabet(
     src_dir: Path,
     out_dir: Path,
@@ -281,7 +313,7 @@ def extract_alphabet(
     report_rows: list[dict[str, Any]] = []
     label_to_id = {cls: i for i, cls in enumerate(ordered_classes)}
 
-    def _detect_path(img_path: Path) -> tuple[np.ndarray, np.ndarray, str, float] | None:
+    def _detect_path(img_path: Path) -> tuple[np.ndarray, str, float] | None:
         bgr = cv2.imread(str(img_path))
         if bgr is None:
             logger.warning("Failed to read image: %s", img_path)
@@ -295,7 +327,10 @@ def extract_alphabet(
                 interpolation=cv2.INTER_CUBIC,
             )
         rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-        return detect_hand_in_rgb(rgb, mp, hands)
+        feat, hd_label, hd_score = extract_single_hand_features(rgb, hands, mp=mp)
+        if feat is None:
+            return None
+        return feat, hd_label, hd_score
 
     try:
         for cls in ordered_classes:
@@ -307,7 +342,7 @@ def extract_alphabet(
             )
             hd_counter: Counter[str] = Counter()
             for img_path, det_res in detections:
-                feat, _pts_px, hd_label, hd_score = det_res
+                feat, hd_label, hd_score = det_res
                 X_list.append(feat)
                 y_list.append(label_to_id[cls])
                 source_files.append(f"{cls}/{img_path.name}")

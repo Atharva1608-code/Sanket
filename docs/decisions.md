@@ -12,3 +12,10 @@
 - **Handedness:** MediaPipe labels were **95% Right**. Handedness labels are **not** used as a model feature.
 - **Canonicalisation plan:** Do **not** mirror/canonicalise inputs using handedness labels. Instead, apply **mirror augmentation** (flip `x` after wrist-centring) at training time so the classifier handles both left and right hands cleanly.
 - **Live camera orientation:** Process live webcam frames in **raw camera orientation**; mirror **only** the displayed preview for the user.
+
+## 2026-12-29 — Single-hand letter classifier decisions
+
+- **Union label set:** Final classifier uses **28 classes** — `A`–`Z` (from Kaggle ASL Alphabet) plus `8` and `IDLE` (from own webcam sessions). Built deterministically from the union of class names and saved in `labels.json`.
+- **Mirror augmentation:** Training sets only are augmented by flipping `x` (`0, 3, 6, ...`) after wrist-centring and scaling. Every test set is evaluated both raw and mirrored.
+- **`--own-repeat`:** Own webcam training samples are repeated `R` times (default `3`) when combined with the public dataset so they carry more weight for the target webcam domain.
+- **Optimistic test-set caveat:** Both the public dataset 80/20 stratified split (single signer, plain background, near-duplicate images) and the fallback own-data 70/30 time split (same session, lighting, and signer) produce **optimistic** accuracy numbers. Use `--own-test` pointing to a separate session/signer for realistic evaluation.

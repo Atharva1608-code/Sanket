@@ -1,0 +1,404 @@
+"""Train and evaluate the single-hand letter classifier (A-Z, 8, IDLE).
+
+Runs three experiments: (A) dataset only, (B) own only, (C) dataset + own.
+Training code does not import MediaPipe or OpenCV.
+"""
+
+import argparse
+import glob
+import json
+import time
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from sklearn.metrics import classification_report, confusion_matrix
+from sklearn.model_selection import train_test_split
+
+from sanket.config import DATA_DIR, OWN_LETTER_CLASSES, PROJECT_ROOT
+from sanket.letters import (
+    LetterClassifier,
+    build_union_labels,
+    load_alphabet_dataset,
+    load_own_sessions,
+    mirror_features,
+    split_own_by_time,
+)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse command-line arguments."""
+    parser = argparse.ArgumentParser(
+        description="Train and evaluate A-Z + 8 + IDLE single-hand letter classifiers."
+    )
+    parser.add_argument(
+        "--dataset",
+        type=Path,
+        default=DATA_DIR / "alphabet_data" / "alphabet_landmarks.npz",
+        help="Path to public alphabet_landmarks.npz.",
+    )
+    parser.add_argument(
+        "--own-train",
+        nargs="+",
+        default=[str(DATA_DIR / "own_letters" / "*.npz")],
+        help="Glob pattern(s) or paths for own-letter training session .npz files.",
+    )
+    parser.add_argument(
+        "--own-test",
+        nargs="+",
+        default=None,
+        help="Optional glob pattern(s) or paths for held-out own-letter test session .npz files.",
+    )
+    parser.add_argument(
+        "--model",
+        choices=("knn", "mlp"),
+        default="knn",
+        help="Classifier family (default: knn).",
+    )
+    parser.add_argument(
+        "--mirror-aug",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Add mirrored copies to training sets only (default: on).",
+    )
+    parser.add_argument(
+        "--own-repeat",
+        type=int,
+        default=3,
+        help="Repeat own training samples R times (default: 3).",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=PROJECT_ROOT / "models" / "letters" / "run",
+        help="Output folder for best model and metrics.",
+    )
+    parser.add_argument("--seed", type=int, default=0, help="Random seed (default: 0).")
+    parser.add_argument(
+        "--max-dataset-per-class",
+        type=int,
+        default=None,
+        help="Optional cap per class in public dataset (for fast smoke tests).",
+    )
+    return parser.parse_args(argv)
+
+
+def _expand_globs(patterns: list[str]) -> list[Path]:
+    found: set[Path] = set()
+    for pat in patterns:
+        matches = glob.glob(pat)
+        if matches:
+            found.update(Path(m).resolve() for m in matches)
+        else:
+            p = Path(pat)
+            if p.exists():
+                found.add(p.resolve())
+    return sorted(found)
+
+
+def _cap_per_class(
+    X: np.ndarray,
+    y: np.ndarray,
+    max_per_class: int,
+    seed: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(seed)
+    keep: list[int] = []
+    for cls_id in np.unique(y):
+        idx = np.flatnonzero(y == cls_id)
+        if idx.size > max_per_class:
+            idx = rng.choice(idx, size=max_per_class, replace=False)
+        keep.extend(idx.tolist())
+    keep_arr = np.sort(np.array(keep, dtype=np.int64))
+    return X[keep_arr], y[keep_arr]
+
+
+def _top_confusions(
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+    id_to_label: dict[int, str],
+    top_k: int = 10,
+) -> list[dict[str, Any]]:
+    counts: Counter[tuple[str, str]] = Counter()
+    for t, p in zip(y_true.tolist(), y_pred.tolist()):
+        if t != p:
+            counts[(id_to_label[t], id_to_label[p])] += 1
+    return [
+        {"true": src, "pred": dst, "count": int(cnt)}
+        for (src, dst), cnt in counts.most_common(top_k)
+    ]
+
+
+def _evaluate_split(
+    clf: LetterClassifier,
+    X_test: np.ndarray,
+    y_test: np.ndarray,
+    id_to_label: dict[int, str],
+    demo_ids: set[int],
+) -> dict[str, Any]:
+    t0 = time.perf_counter()
+    y_pred, _confs = clf.predict_batch(X_test)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    mean_ms = elapsed_ms / max(1, len(y_test))
+
+    overall_acc = float((y_pred == y_test).mean()) if len(y_test) else 0.0
+    demo_mask = np.isin(y_test, list(demo_ids))
+    demo_acc = float((y_pred[demo_mask] == y_test[demo_mask]).mean()) if demo_mask.any() else float("nan")
+
+    present_ids = sorted(set(y_test.tolist()) | set(y_pred.tolist()))
+    present_names = [id_to_label[i] for i in present_ids]
+    report_dict = classification_report(
+        y_test,
+        y_pred,
+        labels=present_ids,
+        target_names=present_names,
+        output_dict=True,
+        zero_division=0,
+    )
+    report_text = classification_report(
+        y_test,
+        y_pred,
+        labels=present_ids,
+        target_names=present_names,
+        zero_division=0,
+    )
+    confusions = _top_confusions(y_test, y_pred, id_to_label, top_k=10)
+    return {
+        "n_samples": int(len(y_test)),
+        "overall_acc": overall_acc,
+        "demo_acc": demo_acc,
+        "mean_pred_ms": mean_ms,
+        "report_dict": report_dict,
+        "report_text": report_text,
+        "top_confusions": confusions,
+        "y_pred": y_pred,
+    }
+
+
+def _apply_mirror_aug(
+    X_tr: np.ndarray,
+    y_tr: np.ndarray,
+    mirror_aug: bool,
+) -> tuple[np.ndarray, np.ndarray]:
+    if not mirror_aug:
+        return X_tr, y_tr
+    return (
+        np.concatenate([X_tr, mirror_features(X_tr)], axis=0),
+        np.concatenate([y_tr, y_tr], axis=0),
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run experiments (A) dataset only, (B) own only, and (C) dataset + own."""
+    args = parse_args(argv)
+    if args.own_repeat < 1:
+        raise ValueError("--own-repeat must be >= 1")
+
+    own_train_files = _expand_globs(args.own_train)
+    if not own_train_files:
+        raise FileNotFoundError(f"No session files matched --own-train: {args.own_train}")
+    own_test_files = _expand_globs(args.own_test) if args.own_test else []
+    if args.own_test and not own_test_files:
+        raise FileNotFoundError(f"No session files matched --own-test: {args.own_test}")
+    overlap = set(own_train_files) & set(own_test_files)
+    if overlap:
+        raise ValueError(f"Files appear in both --own-train and --own-test: {sorted(overlap)}")
+
+    # Build union label map (A-Z + 8 + IDLE = 28 classes, plus any unexpected class names)
+    ds_meta = load_alphabet_dataset(args.dataset)
+    own_tr_meta = load_own_sessions(own_train_files)
+    own_te_meta = load_own_sessions(own_test_files) if own_test_files else {"class_names": []}
+    label_to_id = build_union_labels(
+        ds_meta["class_names"],
+        own_tr_meta["class_names"],
+        own_te_meta["class_names"],
+    )
+    id_to_label = {v: k for k, v in label_to_id.items()}
+    demo_ids = {label_to_id[c] for c in OWN_LETTER_CLASSES if c in label_to_id}
+    print(f"Union label set: {len(label_to_id)} classes | model={args.model} | mirror_aug={args.mirror_aug} | own_repeat={args.own_repeat} | seed={args.seed}")
+
+    # Reload mapped into the union label map
+    ds = load_alphabet_dataset(args.dataset, label_to_id=label_to_id)
+    X_ds, y_ds = ds["X"], ds["y"]
+    if args.max_dataset_per_class is not None:
+        X_ds, y_ds = _cap_per_class(X_ds, y_ds, args.max_dataset_per_class, seed=args.seed)
+        print(f"Capped dataset to <= {args.max_dataset_per_class} per class ({len(y_ds)} total)")
+
+    X_ds_tr, X_ds_te, y_ds_tr, y_ds_te = train_test_split(
+        X_ds, y_ds, test_size=0.2, stratify=y_ds, random_state=args.seed
+    )
+    print(
+        "WARNING: Dataset test split (80/20 stratified) is OPTIMISTIC "
+        "(single signer, plain background, near-duplicate images)."
+    )
+
+    own_tr = load_own_sessions(own_train_files, label_to_id=label_to_id)
+    if own_test_files:
+        own_te = load_own_sessions(own_test_files, label_to_id=label_to_id)
+        X_own_tr, y_own_tr = own_tr["X"], own_tr["y"]
+        X_own_te, y_own_te = own_te["X"], own_te["y"]
+        own_split_mode = "separate_sessions"
+        print(
+            f"Own split: {len(own_train_files)} train session(s) ({len(y_own_tr)} samples), "
+            f"{len(own_test_files)} test session(s) ({len(y_own_te)} samples)."
+        )
+    else:
+        X_own_tr, y_own_tr, X_own_te, y_own_te = split_own_by_time(
+            own_tr["X"], own_tr["y"], own_tr["timestamps"], train_frac=0.7
+        )
+        own_split_mode = "time_70_30_same_sessions"
+        print(
+            "WARNING: No --own-test given; splitting each class by time order "
+            "(first 70% train, last 30% test). This result is OPTIMISTIC because "
+            "the same session, lighting, and signer appear in train and test."
+        )
+        print(f"Own split (time order): train={len(y_own_tr)}, test={len(y_own_te)}.")
+
+    # Prepare training sets for experiments A, B, C
+    X_own_tr_rep = np.tile(X_own_tr, (args.own_repeat, 1))
+    y_own_tr_rep = np.tile(y_own_tr, args.own_repeat)
+
+    experiments = {
+        "A_dataset_only": _apply_mirror_aug(X_ds_tr, y_ds_tr, args.mirror_aug),
+        "B_own_only": _apply_mirror_aug(X_own_tr_rep, y_own_tr_rep, args.mirror_aug),
+        "C_dataset_plus_own": _apply_mirror_aug(
+            np.concatenate([X_ds_tr, X_own_tr_rep], axis=0),
+            np.concatenate([y_ds_tr, y_own_tr_rep], axis=0),
+            args.mirror_aug,
+        ),
+    }
+
+    trained_models: dict[str, LetterClassifier] = {}
+    results: dict[str, dict[str, Any]] = {}
+    summary_rows: list[dict[str, Any]] = []
+
+    for exp_name, (X_tr, y_tr) in experiments.items():
+        clf = LetterClassifier(model_type=args.model, seed=args.seed, labels=label_to_id)
+        clf.fit(X_tr, y_tr)
+        trained_models[exp_name] = clf
+
+        evals: dict[str, dict[str, Any]] = {
+            "own_raw": _evaluate_split(clf, X_own_te, y_own_te, id_to_label, demo_ids),
+            "own_mirrored": _evaluate_split(
+                clf, mirror_features(X_own_te), y_own_te, id_to_label, demo_ids
+            ),
+        }
+        if exp_name in ("A_dataset_only", "C_dataset_plus_own"):
+            evals["ds_raw"] = _evaluate_split(clf, X_ds_te, y_ds_te, id_to_label, demo_ids)
+            evals["ds_mirrored"] = _evaluate_split(
+                clf, mirror_features(X_ds_te), y_ds_te, id_to_label, demo_ids
+            )
+
+        results[exp_name] = evals
+        for split_name, ev in evals.items():
+            summary_rows.append(
+                {
+                    "experiment": exp_name,
+                    "eval_set": split_name,
+                    "n": ev["n_samples"],
+                    "overall_acc": round(ev["overall_acc"], 4),
+                    "demo_acc": round(ev["demo_acc"], 4) if not np.isnan(ev["demo_acc"]) else None,
+                    "ms_per_sample": round(ev["mean_pred_ms"], 4),
+                }
+            )
+
+    print("\n=== Summary Table ===")
+    print(pd.DataFrame(summary_rows).to_string(index=False))
+
+    # Print detailed reports and top confusions
+    for exp_name, evals in results.items():
+        ev = evals["own_raw"]
+        print(f"\n=== {exp_name} — own_raw (acc={ev['overall_acc']:.4f}, ms/sample={ev['mean_pred_ms']:.4f}) ===")
+        print(ev["report_text"])
+        print("Top 10 confusions (true -> predicted):")
+        if ev["top_confusions"]:
+            for c in ev["top_confusions"]:
+                print(f"  {c['true']} -> {c['pred']}: {c['count']}")
+        else:
+            print("  (none)")
+
+    # Select best experiment by own_raw accuracy (tie-break: own_mirrored, then C > B > A)
+    rank_order = {"A_dataset_only": 0, "B_own_only": 1, "C_dataset_plus_own": 2}
+    best_name = max(
+        results.keys(),
+        key=lambda k: (
+            results[k]["own_raw"]["overall_acc"],
+            results[k]["own_mirrored"]["overall_acc"],
+            rank_order[k],
+        ),
+    )
+    best_clf = trained_models[best_name]
+    print(
+        f"\nBest experiment (by own-test accuracy): {best_name} "
+        f"(own_raw={results[best_name]['own_raw']['overall_acc']:.4f}, "
+        f"own_mirrored={results[best_name]['own_mirrored']['overall_acc']:.4f})"
+    )
+
+    ds_spec = ds.get("feature_spec", {})
+    own_spec = own_tr["feature_specs"][0] if own_tr["feature_specs"] else {}
+    feature_spec: dict[str, Any] = {
+        "feature_dim": 63,
+        "normalization": ds_spec.get("normalization") or own_spec.get("normalization", ""),
+        "mediapipe_version": ds_spec.get("mediapipe_version") or own_spec.get("mediapipe_version", ""),
+        "dataset_det_confidence": ds_spec.get("det_confidence"),
+        "dataset_pres_confidence": ds_spec.get("pres_confidence"),
+        "own_det_confidence": own_spec.get("det_confidence"),
+        "own_pres_confidence": own_spec.get("pres_confidence"),
+        "mirror_aug": bool(args.mirror_aug),
+        "model_type": args.model,
+        "own_repeat": int(args.own_repeat),
+        "seed": int(args.seed),
+        "best_experiment": best_name,
+        "own_split_mode": own_split_mode,
+        "demo_classes": list(OWN_LETTER_CLASSES),
+    }
+
+    best_clf.save(args.out, labels=label_to_id, feature_spec=feature_spec)
+
+    # Save confusion matrix CSV for best model on own_raw test set
+    best_pred = results[best_name]["own_raw"]["y_pred"]
+    cm_ids = sorted(set(y_own_te.tolist()) | set(best_pred.tolist()))
+    cm_names = [id_to_label[i] for i in cm_ids]
+    cm = confusion_matrix(y_own_te, best_pred, labels=cm_ids)
+    pd.DataFrame(cm, index=cm_names, columns=cm_names).to_csv(args.out / "confusion_matrix.csv")
+
+    serializable_results: dict[str, Any] = {}
+    for exp_name, evals in results.items():
+        serializable_results[exp_name] = {
+            split_name: {
+                k: v for k, v in ev.items() if k not in ("y_pred", "report_text")
+            }
+            for split_name, ev in evals.items()
+        }
+
+    metrics = {
+        "best_experiment": best_name,
+        "model_type": args.model,
+        "mirror_aug": bool(args.mirror_aug),
+        "own_repeat": int(args.own_repeat),
+        "seed": int(args.seed),
+        "own_split_mode": own_split_mode,
+        "optimistic_warnings": {
+            "dataset_split": "single signer, plain background, near-duplicate images",
+            "own_split": (
+                "none (separate session files)"
+                if own_test_files
+                else "same session, lighting, and signer (70/30 time split)"
+            ),
+        },
+        "experiments": serializable_results,
+    }
+    with (args.out / "metrics.json").open("w", encoding="utf-8") as fh:
+        json.dump(metrics, fh, indent=2)
+
+    print(
+        f"Saved model.joblib, labels.json, feature_spec.json, metrics.json, "
+        f"confusion_matrix.csv to {args.out}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
