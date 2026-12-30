@@ -20,10 +20,12 @@ from sanket.alphabet import (
     HAND_CONNECTIONS,
     extract_single_hand_features,
     make_single_hand_landmarker,
+    next_timestamp_ms,
 )
 from sanket.config import (
     DECODER_RELEASE_FRAMES,
     DEFAULT_DET_CONFIDENCE,
+    DEFAULT_PRES_CONFIDENCE,
     DEMO_KNOWN_NAMES,
     MP_MODELS_DIR,
 )
@@ -50,7 +52,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--det",
         type=float,
         default=DEFAULT_DET_CONFIDENCE,
-        help="MediaPipe hand detection/presence confidence (default: 0.5).",
+        help="MediaPipe min hand detection confidence (default: 0.5).",
+    )
+    parser.add_argument(
+        "--presence",
+        type=float,
+        default=DEFAULT_PRES_CONFIDENCE,
+        help="MediaPipe min hand presence confidence (default: 0.5).",
+    )
+    parser.add_argument(
+        "--tracking",
+        action="store_true",
+        help="Use MediaPipe VIDEO running mode with detect_for_video (default: off).",
     )
     parser.add_argument(
         "--log-csv",
@@ -195,7 +208,14 @@ def main(argv: list[str] | None = None) -> int:
         csv_writer = csv.writer(csv_fh)
         csv_writer.writerow(["time", "label", "confidence", "hand_present", "accepted"])
 
-    mp, hands = make_single_hand_landmarker(det=args.det, pres=args.det, model_dir=args.model_dir)
+    mp, hands, active_mode = make_single_hand_landmarker(
+        det=args.det,
+        pres=args.presence,
+        model_dir=args.model_dir,
+        tracking=args.tracking,
+        return_mode=True,
+    )
+    last_ts_ms: int | None = None
     cap = cv2.VideoCapture(args.camera)
     if not cap.isOpened():
         hands.close()
@@ -224,11 +244,16 @@ def main(argv: list[str] | None = None) -> int:
 
             # Process raw non-mirrored frame using the exact same extractor as collect_letters.py.
             rgb_raw = cv2.cvtColor(bgr_raw, cv2.COLOR_BGR2RGB)
+            ts_ms: int | None = None
+            if active_mode == "VIDEO":
+                last_ts_ms = next_timestamp_ms(last_ts_ms, now)
+                ts_ms = last_ts_ms
             feat, pts_px, _hd_label, _hd_score = extract_single_hand_features(
                 rgb_raw,
                 hands,
                 mp=mp,
                 return_landmarks=True,
+                timestamp_ms=ts_ms,
             )
 
             hand_present = feat is not None

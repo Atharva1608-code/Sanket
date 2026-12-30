@@ -24,8 +24,58 @@ def build_balanced_schedule(
     return schedule
 
 
-def compute_eval_metrics(frame_records: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    """Compute per-target guided evaluation metrics and live confusion matrix.
+def bootstrap_trial_ci(
+    trial_values: Sequence[float],
+    *,
+    n_boot: int = 1000,
+    ci: float = 0.95,
+    seed: int = 0,
+) -> tuple[float, float, float]:
+    """Bootstrap confidence interval of the mean by resampling trials (not frames).
+
+    Drops NaN entries first. Returns `(mean, ci_low, ci_high)`.
+    """
+    arr = np.asarray(trial_values, dtype=np.float64)
+    arr = arr[np.isfinite(arr)]
+    if arr.size == 0:
+        return float("nan"), float("nan"), float("nan")
+    mean_val = float(arr.mean())
+    if arr.size == 1:
+        return mean_val, mean_val, mean_val
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, arr.size, size=(int(n_boot), arr.size))
+    boot_means = arr[idx].mean(axis=1)
+    alpha = (1.0 - float(ci)) / 2.0
+    low, high = np.quantile(boot_means, [alpha, 1.0 - alpha])
+    return mean_val, float(low), float(high)
+
+
+def _conf_stats(sub_df: pd.DataFrame) -> dict[str, float | int]:
+    if sub_df.empty:
+        return {
+            "n_correct": 0,
+            "n_wrong": 0,
+            "mean_conf_correct": float("nan"),
+            "mean_conf_wrong": float("nan"),
+        }
+    correct = sub_df["pred"] == sub_df["target"]
+    c_vals = sub_df.loc[correct, "confidence"]
+    w_vals = sub_df.loc[~correct, "confidence"]
+    return {
+        "n_correct": int(correct.sum()),
+        "n_wrong": int((~correct).sum()),
+        "mean_conf_correct": float(c_vals.mean()) if not c_vals.empty else float("nan"),
+        "mean_conf_wrong": float(w_vals.mean()) if not w_vals.empty else float("nan"),
+    }
+
+
+def compute_eval_metrics(
+    frame_records: Sequence[dict[str, Any]],
+    *,
+    n_boot: int = 1000,
+    seed: int = 0,
+) -> dict[str, Any]:
+    """Compute per-target guided evaluation metrics, trial-bootstrap 95% CIs, and confusion matrix.
 
     Each record requires: `trial_id`, `target`, `hand_present`, `pred`,
     `confidence`, `accepted`.
@@ -36,6 +86,8 @@ def compute_eval_metrics(frame_records: Sequence[dict[str, Any]]) -> dict[str, A
             "confusion_matrix": pd.DataFrame(),
             "top_confusions": [],
             "overall_frame_acc": 0.0,
+            "overall_trial_ci": (float("nan"), float("nan"), float("nan")),
+            "conf_correct_vs_wrong": {},
         }
 
     df = pd.DataFrame(frame_records)
@@ -71,17 +123,31 @@ def compute_eval_metrics(frame_records: Sequence[dict[str, Any]]) -> dict[str, A
         )
 
     trials_df = pd.DataFrame(trial_rows)
-    per_letter = (
-        trials_df.groupby("target", sort=True)
-        .agg(
-            trials=("trial_id", "count"),
-            hand_frac=("hand_frac", "mean"),
-            frame_acc=("frame_acc", "mean"),
-            accepted_target_rate=("accepted_target", "mean"),
-            accepted_wrong_rate=("accepted_wrong", "mean"),
-            mean_conf=("mean_conf", "mean"),
+    per_letter_rows: list[dict[str, Any]] = []
+    for target, grp in trials_df.groupby("target", sort=True):
+        n_trials = int(len(grp))
+        acc_k = int(grp["accepted_target"].sum())
+        _m, ci_lo, ci_hi = bootstrap_trial_ci(
+            grp["frame_acc"].to_numpy(), n_boot=n_boot, seed=seed
         )
-        .reset_index()
+        per_letter_rows.append(
+            {
+                "target": target,
+                "trials": n_trials,
+                "accepted_k": acc_k,
+                "accepted_k_of_n": f"{acc_k}/{n_trials}",
+                "hand_frac": float(grp["hand_frac"].mean()),
+                "frame_acc": float(grp["frame_acc"].mean()),
+                "frame_acc_ci_low": ci_lo,
+                "frame_acc_ci_high": ci_hi,
+                "accepted_target_rate": float(acc_k / n_trials),
+                "accepted_wrong_rate": float(grp["accepted_wrong"].mean()),
+                "mean_conf": float(grp["mean_conf"].mean()),
+            }
+        )
+    per_letter = pd.DataFrame(per_letter_rows)
+    overall_trial_ci = bootstrap_trial_ci(
+        trials_df["frame_acc"].to_numpy(), n_boot=n_boot, seed=seed
     )
 
     hand_df = df[df["hand_present"] & df["pred"].notna() & (df["pred"] != "")]
@@ -89,6 +155,11 @@ def compute_eval_metrics(frame_records: Sequence[dict[str, Any]]) -> dict[str, A
         cm = pd.DataFrame()
         top_confs: list[dict[str, Any]] = []
         overall_acc = 0.0
+        conf_stats: dict[str, dict[str, float | int]] = {
+            "overall": _conf_stats(hand_df),
+            "T": _conf_stats(hand_df),
+            "S": _conf_stats(hand_df),
+        }
     else:
         overall_acc = float((hand_df["pred"] == hand_df["target"]).mean())
         cm = pd.crosstab(hand_df["target"], hand_df["pred"])
@@ -100,12 +171,19 @@ def compute_eval_metrics(frame_records: Sequence[dict[str, Any]]) -> dict[str, A
             {"true": a, "pred": b, "count": int(c)}
             for (a, b), c in counts.most_common(10)
         ]
+        conf_stats = {
+            "overall": _conf_stats(hand_df),
+            "T": _conf_stats(hand_df[hand_df["target"] == "T"]),
+            "S": _conf_stats(hand_df[hand_df["target"] == "S"]),
+        }
 
     return {
         "per_letter": per_letter,
         "confusion_matrix": cm,
         "top_confusions": top_confs,
         "overall_frame_acc": overall_acc,
+        "overall_trial_ci": overall_trial_ci,
+        "conf_correct_vs_wrong": conf_stats,
         "trials": trials_df,
     }
 

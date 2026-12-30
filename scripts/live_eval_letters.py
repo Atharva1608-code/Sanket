@@ -25,9 +25,11 @@ from sanket.alphabet import (
     NORMALIZATION_SPEC,
     extract_single_hand_features,
     make_single_hand_landmarker,
+    next_timestamp_ms,
 )
 from sanket.config import (
     DEFAULT_DET_CONFIDENCE,
+    DEFAULT_PRES_CONFIDENCE,
     HAND_FEATURE_DIM,
     HAND_MODEL_FILE,
     MP_MODELS_DIR,
@@ -90,7 +92,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--det",
         type=float,
         default=DEFAULT_DET_CONFIDENCE,
-        help="MediaPipe hand detection/presence confidence (default: 0.5).",
+        help="MediaPipe min hand detection confidence (default: 0.5).",
+    )
+    parser.add_argument(
+        "--presence",
+        type=float,
+        default=DEFAULT_PRES_CONFIDENCE,
+        help="MediaPipe min hand presence confidence (default: 0.5).",
+    )
+    parser.add_argument(
+        "--tracking",
+        action="store_true",
+        help="Use MediaPipe VIDEO running mode with detect_for_video (default: off).",
     )
     parser.add_argument(
         "--model-dir",
@@ -167,7 +180,14 @@ def main(argv: list[str] | None = None) -> int:
         schedule = build_balanced_schedule(targets, repeats=args.repeats, seed=args.seed)
         print(f"Per-letter mode | sequence={targets} | repeats={args.repeats} | total trials={len(schedule)}")
 
-    mp, hands = make_single_hand_landmarker(det=args.det, pres=args.det, model_dir=args.model_dir)
+    mp, hands, active_mode = make_single_hand_landmarker(
+        det=args.det,
+        pres=args.presence,
+        model_dir=args.model_dir,
+        tracking=args.tracking,
+        return_mode=True,
+    )
+    last_ts_ms: int | None = None
     cap = cv2.VideoCapture(args.camera)
     if not cap.isOpened():
         hands.close()
@@ -232,8 +252,12 @@ def main(argv: list[str] | None = None) -> int:
                     break
 
                 rgb_raw = cv2.cvtColor(bgr_raw, cv2.COLOR_BGR2RGB)
+                ts_ms: int | None = None
+                if active_mode == "VIDEO":
+                    last_ts_ms = next_timestamp_ms(last_ts_ms, time.monotonic())
+                    ts_ms = last_ts_ms
                 feat, pts_px, hd_label, hd_score, raw = extract_single_hand_features(
-                    rgb_raw, hands, mp=mp, return_raw=True
+                    rgb_raw, hands, mp=mp, return_raw=True, timestamp_ms=ts_ms
                 )
                 hand_present = feat is not None
                 if feat is not None:
@@ -328,11 +352,38 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\nSaved frames -> {frames_path}")
         print(f"Saved spelling summary -> {summary_path}")
     else:
-        metrics = compute_eval_metrics(frame_records)
+        metrics = compute_eval_metrics(frame_records, seed=args.seed)
+        ci_mean, ci_lo, ci_hi = metrics["overall_trial_ci"]
         print(f"\n=== Guided Live Evaluation ({args.signer}) ===")
-        print(f"Overall per-frame accuracy (hand frames): {metrics['overall_frame_acc']:.4f}")
-        print("\nPer target letter:")
-        print(metrics["per_letter"].to_string(index=False))
+        print(
+            f"Detector: det={args.det} | presence={args.presence} "
+            f"| tracking_requested={args.tracking} | running_mode={active_mode}"
+        )
+        print(
+            f"Overall per-frame accuracy (hand frames): {metrics['overall_frame_acc']:.4f} "
+            f"| trial-mean={ci_mean:.4f} (95% bootstrap CI over trials: [{ci_lo:.4f}, {ci_hi:.4f}])"
+        )
+        print("\nPer target letter (accepted shown as k/n trials; 95% CI resampled over trials):")
+        cols = [
+            "target",
+            "accepted_k_of_n",
+            "hand_frac",
+            "frame_acc",
+            "frame_acc_ci_low",
+            "frame_acc_ci_high",
+            "accepted_wrong_rate",
+            "mean_conf",
+        ]
+        print(metrics["per_letter"][cols].to_string(index=False))
+
+        print("\nMean confidence (correct vs wrong hand frames):")
+        for grp_name in ("overall", "T", "S"):
+            st = metrics["conf_correct_vs_wrong"][grp_name]
+            print(
+                f"  {grp_name:<8} correct={st['mean_conf_correct']:.4f} (n={st['n_correct']}) | "
+                f"wrong={st['mean_conf_wrong']:.4f} (n={st['n_wrong']})"
+            )
+
         print("\nLive confusion matrix (target x predicted):")
         print(metrics["confusion_matrix"].to_string())
         print("\nTop 10 confusions (true -> predicted):")
@@ -342,7 +393,17 @@ def main(argv: list[str] | None = None) -> int:
         summary = {
             "signer": args.signer,
             "model": str(args.model),
+            "det_confidence": float(args.det),
+            "pres_confidence": float(args.presence),
+            "tracking_requested": bool(args.tracking),
+            "running_mode": active_mode,
             "overall_frame_acc": metrics["overall_frame_acc"],
+            "overall_trial_ci": {
+                "mean": ci_mean,
+                "ci_low": ci_lo,
+                "ci_high": ci_hi,
+            },
+            "conf_correct_vs_wrong": metrics["conf_correct_vs_wrong"],
             "per_letter": metrics["per_letter"].to_dict(orient="records"),
             "top_confusions": metrics["top_confusions"],
         }
@@ -372,7 +433,8 @@ def main(argv: list[str] | None = None) -> int:
                 "model_file": HAND_MODEL_FILE,
                 "num_hands": 1,
                 "det_confidence": float(args.det),
-                "pres_confidence": float(args.det),
+                "pres_confidence": float(args.presence),
+                "running_mode": active_mode,
                 "feature_dim": HAND_FEATURE_DIM,
                 "normalization": NORMALIZATION_SPEC,
                 "mirrored_input": False,

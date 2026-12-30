@@ -13,12 +13,76 @@ import joblib
 import numpy as np
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.neural_network import MLPClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
 
-from sanket.config import HAND_FEATURE_DIM
+from sanket.config import HAND_FEATURE_DIM, LOCKED_TEST_LIST_PATH
 from sanket.letter_features import compute_features
 from sanket.recorder import load_session
 
 FULL_ALPHABET_PLUS_EXTRAS: tuple[str, ...] = tuple(string.ascii_uppercase) + ("8", "IDLE")
+
+
+def load_locked_test_names(path: Path = LOCKED_TEST_LIST_PATH) -> list[str]:
+    """Read locked test session filenames from `configs/locked_test.txt`."""
+    path = Path(path)
+    if not path.exists():
+        return []
+    names: list[str] = []
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        names.append(Path(line).name)
+    return names
+
+
+def append_locked_session(
+    session_file: str | Path,
+    path: Path = LOCKED_TEST_LIST_PATH,
+) -> str:
+    """Append a session filename to `locked_test.txt`, refusing duplicates."""
+    name = Path(session_file).name
+    if not name:
+        raise ValueError("session_file cannot be empty")
+    existing = load_locked_test_names(path)
+    if name in existing:
+        raise ValueError(f"Session is already locked: {name}")
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    content = path.read_text(encoding="utf-8") if path.exists() else ""
+    sep = "" if (not content or content.endswith("\n")) else "\n"
+    with path.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(f"{sep}{name}\n")
+    return name
+
+
+def check_no_locked_in_training(
+    train_paths: Sequence[Path],
+    locked_names: Sequence[str],
+) -> None:
+    """Raise ValueError if any locked test session file is present in `train_paths`."""
+    locked_set = {Path(n).name for n in locked_names}
+    found = sorted({Path(p).name for p in train_paths if Path(p).name in locked_set})
+    if found:
+        raise ValueError(f"Locked test session(s) cannot be used for training: {found}")
+
+
+def repeat_samples(
+    X: np.ndarray,
+    y: np.ndarray,
+    repeat: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Repeat `(X, y)` arrays `repeat` times along axis 0."""
+    if repeat < 1:
+        raise ValueError("repeat must be >= 1")
+    if len(y) == 0 or repeat == 1:
+        return np.asarray(X, dtype=np.float32), np.asarray(y, dtype=np.int64)
+    return (
+        np.tile(np.asarray(X, dtype=np.float32), (repeat, 1)),
+        np.tile(np.asarray(y, dtype=np.int64), repeat),
+    )
 
 
 def mirror_features(X: np.ndarray) -> np.ndarray:
@@ -176,8 +240,15 @@ class LetterClassifier:
 
         if estimator is not None:
             self.model = estimator
-        elif model_type == "knn":
+        elif model_type in ("knn", "knn5"):
             self.model = KNeighborsClassifier(n_neighbors=5, weights="distance")
+        elif model_type == "knn15":
+            self.model = KNeighborsClassifier(n_neighbors=15, weights="distance")
+        elif model_type == "svm":
+            self.model = make_pipeline(
+                StandardScaler(),
+                SVC(kernel="rbf", probability=True, random_state=seed),
+            )
         elif model_type == "mlp":
             self.model = MLPClassifier(
                 hidden_layer_sizes=(128, 64),
@@ -186,7 +257,9 @@ class LetterClassifier:
                 max_iter=300,
             )
         else:
-            raise ValueError(f"Unsupported model_type: {model_type!r} (expected 'knn' or 'mlp')")
+            raise ValueError(
+                f"Unsupported model_type: {model_type!r} (expected knn, knn5, knn15, svm, or mlp)"
+            )
 
     def _to_model_features(self, X63: np.ndarray) -> np.ndarray:
         """Transform base 63-d hand features into this model's `feature_variant`."""

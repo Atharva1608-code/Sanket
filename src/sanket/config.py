@@ -13,6 +13,7 @@ import yaml
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
 CONFIGS_DIR: Path = PROJECT_ROOT / "configs"
 DEFAULT_VOCAB_PATH: Path = CONFIGS_DIR / "vocab.yaml"
+LOCKED_TEST_LIST_PATH: Path = CONFIGS_DIR / "locked_test.txt"
 DATA_DIR: Path = PROJECT_ROOT / "data"
 SANKET_DATA_DIR: Path = DATA_DIR / "sanket_data"
 CLIPS_DIR: Path = SANKET_DATA_DIR / "clips"

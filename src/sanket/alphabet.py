@@ -152,15 +152,30 @@ def collect_class_samples(
     return detections, tried
 
 
+def next_timestamp_ms(last_ms: int | None, now_s: float) -> int:
+    """Convert monotonic seconds to a strictly increasing integer millisecond timestamp.
+
+    MediaPipe `detect_for_video` rejects non-increasing timestamps.
+    """
+    ms = int(round(float(now_s) * 1000.0))
+    if last_ms is not None and ms <= last_ms:
+        return last_ms + 1
+    return ms
+
+
 def make_single_hand_landmarker(
     det: float = DEFAULT_DET_CONFIDENCE,
     pres: float | None = None,
     model_dir: Path = MP_MODELS_DIR,
-) -> tuple[Any, Any]:
-    """Create a MediaPipe Tasks HandLandmarker configured for single-hand IMAGE mode.
+    *,
+    tracking: bool = False,
+    return_mode: bool = False,
+) -> tuple[Any, Any] | tuple[Any, Any, str]:
+    """Create a MediaPipe Tasks HandLandmarker configured for single-hand mode.
 
-    Reuses `sanket.features.ensure_model` and properly wires `det` and `pres`
-    into `HandLandmarkerOptions`.
+    When `tracking=True`, attempts `RunningMode.VIDEO` (for `detect_for_video`
+    with monotonic millisecond timestamps) and falls back cleanly to IMAGE mode
+    if VIDEO mode is unsupported in this MediaPipe build.
     """
     import mediapipe as mp
     from mediapipe.tasks import python as mp_tasks
@@ -170,27 +185,54 @@ def make_single_hand_landmarker(
     print("python", sys.version.split()[0], "| mediapipe", mp.__version__)
     hand_path = ensure_model(HAND_MODEL_URL, model_dir=model_dir)
 
-    def build(with_mode: bool) -> Any:
-        mode = {"running_mode": vision.RunningMode.IMAGE} if with_mode else {}
+    def build(running_mode: str | None) -> Any:
+        kwargs: dict[str, Any] = {
+            "base_options": mp_tasks.BaseOptions(model_asset_path=str(hand_path)),
+            "num_hands": 1,
+            "min_hand_detection_confidence": det,
+            "min_hand_presence_confidence": pres_conf,
+        }
+        if running_mode == "VIDEO":
+            kwargs["running_mode"] = vision.RunningMode.VIDEO
+            kwargs["min_tracking_confidence"] = pres_conf
+        elif running_mode == "IMAGE":
+            kwargs["running_mode"] = vision.RunningMode.IMAGE
         return vision.HandLandmarker.create_from_options(
-            vision.HandLandmarkerOptions(
-                base_options=mp_tasks.BaseOptions(model_asset_path=str(hand_path)),
-                num_hands=1,
-                min_hand_detection_confidence=det,
-                min_hand_presence_confidence=pres_conf,
-                **mode,
-            )
+            vision.HandLandmarkerOptions(**kwargs)
         )
 
-    try:
-        hands = build(True)
-    except Exception as exc:
-        logger.warning("Creating HandLandmarker with running_mode failed: %r -> retrying", exc)
-        hands = build(False)
+    active_mode = "IMAGE"
+    if tracking:
+        try:
+            hands = build("VIDEO")
+            active_mode = "VIDEO"
+        except Exception as exc:
+            msg = (
+                f"WARNING: VIDEO tracking mode is unsupported/failed ({exc!r}); "
+                "falling back to IMAGE mode."
+            )
+            logger.warning(msg)
+            print(msg)
+            try:
+                hands = build("IMAGE")
+            except Exception as exc2:
+                logger.warning("Creating HandLandmarker with IMAGE mode failed: %r -> retrying", exc2)
+                hands = build(None)
+    else:
+        try:
+            hands = build("IMAGE")
+        except Exception as exc:
+            logger.warning("Creating HandLandmarker with running_mode failed: %r -> retrying", exc)
+            hands = build(None)
 
     blank = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.zeros((200, 200, 3), np.uint8))
-    hr = hands.detect(blank)
-    print(f"smoke test OK: {type(hr).__name__} {len(hr.hand_landmarks)}")
+    if active_mode == "VIDEO":
+        hr = hands.detect_for_video(blank, 0)
+    else:
+        hr = hands.detect(blank)
+    print(f"smoke test OK ({active_mode}): {type(hr).__name__} {len(hr.hand_landmarks)}")
+    if return_mode:
+        return mp, hands, active_mode
     return mp, hands
 
 
@@ -227,19 +269,23 @@ def detect_hand_in_rgb(
     hands: Any,
     *,
     return_raw: bool = False,
+    timestamp_ms: int | None = None,
 ) -> (
     tuple[np.ndarray, np.ndarray, str, float]
     | tuple[np.ndarray, np.ndarray, str, float, dict[str, Any]]
     | None
 ):
-    """Detect a single hand in an RGB image.
+    """Detect a single hand in an RGB image (or video frame if `timestamp_ms` is set).
 
     Returns `(features_63, pts_px_21x3, handedness_label, handedness_score)`
     (plus raw landmark dict when `return_raw=True`), or `None`.
     """
     h, w = rgb.shape[:2]
     mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
-    result = hands.detect(mp_img)
+    if timestamp_ms is not None:
+        result = hands.detect_for_video(mp_img, int(timestamp_ms))
+    else:
+        result = hands.detect(mp_img)
     if not result.hand_landmarks:
         return None
     lms = result.hand_landmarks[0]
@@ -263,6 +309,7 @@ def extract_single_hand_features(
     *,
     return_landmarks: bool = False,
     return_raw: bool = False,
+    timestamp_ms: int | None = None,
 ) -> (
     tuple[np.ndarray | None, str, float]
     | tuple[np.ndarray | None, np.ndarray | None, str, float]
@@ -279,7 +326,7 @@ def extract_single_hand_features(
     if mp is None:
         import mediapipe as mp  # lazy import
 
-    det_res = detect_hand_in_rgb(rgb, mp, hands, return_raw=return_raw)
+    det_res = detect_hand_in_rgb(rgb, mp, hands, return_raw=return_raw, timestamp_ms=timestamp_ms)
     if det_res is None:
         if return_raw:
             return None, None, "", 0.0, None
