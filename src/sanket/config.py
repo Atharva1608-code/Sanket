@@ -33,7 +33,14 @@ DECODER_MAJORITY_FRAC: float = 0.7
 DECODER_STABLE_FRAMES: int = 8
 DECODER_RELEASE_FRAMES: int = 5
 DECODER_SNAP_CUTOFF: float = 0.6
+DECODER_TAIL_MAX_EDITS: int = 2
 DEMO_KNOWN_NAMES: tuple[str, ...] = ("SANKET", "TARUN")
+
+# Closed-vocabulary Viterbi name spotter defaults
+SPOTTER_MIN_FRAMES_PER_LETTER: int = 3
+SPOTTER_MIN_MARGIN_RUNNER_UP: float = 0.25
+SPOTTER_MIN_MARGIN_BASELINE: float = -0.75
+SPOTTER_EPS: float = 1e-4
 
 MP_MODELS_DIR: Path = PROJECT_ROOT / "mp_models"
 MODELS_DIR: Path = PROJECT_ROOT / "models"

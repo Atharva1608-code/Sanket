@@ -21,8 +21,13 @@ from sanket.alphabet import (
     extract_single_hand_features,
     make_single_hand_landmarker,
 )
-from sanket.config import DEFAULT_DET_CONFIDENCE, DEMO_KNOWN_NAMES, MP_MODELS_DIR
-from sanket.decoder import LetterDecoder
+from sanket.config import (
+    DECODER_RELEASE_FRAMES,
+    DEFAULT_DET_CONFIDENCE,
+    DEMO_KNOWN_NAMES,
+    MP_MODELS_DIR,
+)
+from sanket.decoder import LetterDecoder, NameSpotter
 from sanket.letters import LetterClassifier
 
 
@@ -84,6 +89,9 @@ def _draw_hud(
     topk: list[tuple[str, float]],
     fps: float,
     flash_text: str,
+    spotter_mode: bool,
+    spotter_result: dict | None,
+    spotter_text: str,
 ) -> None:
     import cv2
 
@@ -91,8 +99,8 @@ def _draw_hud(
 
     # Top-left translucent panel for hand state, top-3, and progress bar
     overlay = preview.copy()
-    cv2.rectangle(overlay, (0, 0), (260, 175), (0, 0, 0), -1)
-    cv2.rectangle(overlay, (0, h - 105), (w, h), (0, 0, 0), -1)
+    cv2.rectangle(overlay, (0, 0), (275, 225 if spotter_mode else 175), (0, 0, 0), -1)
+    cv2.rectangle(overlay, (0, h - 125), (w, h), (0, 0, 0), -1)
     cv2.addWeighted(overlay, 0.58, preview, 0.42, 0, preview)
 
     hand_txt = "HAND: YES" if hand_present else "HAND: NO"
@@ -112,34 +120,48 @@ def _draw_hud(
     prog = decoder.progress
     cand = decoder.candidate_label or "-"
     cv2.putText(preview, f"ACCEPT ({cand}): {int(prog * 100)}%", (10, 134), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (255, 255, 255), 1, cv2.LINE_AA)
-    bar_x, bar_y, bar_w, bar_h = 10, 144, 235, 18
+    bar_x, bar_y, bar_w, bar_h = 10, 144, 245, 18
     cv2.rectangle(preview, (bar_x, bar_y), (bar_x + bar_w, bar_y + bar_h), (120, 120, 120), 1)
     fill_w = int(round(bar_w * prog))
     if fill_w > 0:
         cv2.rectangle(preview, (bar_x + 1, bar_y + 1), (bar_x + fill_w - 1, bar_y + bar_h - 1), (0, 255, 0), -1)
 
-    if flash_text:
-        cv2.putText(preview, f"+ {flash_text}", (w - 130, 42), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2, cv2.LINE_AA)
+    if spotter_mode and spotter_result and spotter_result.get("scores"):
+        sy = 186
+        for name, score in sorted(spotter_result["scores"].items(), key=lambda kv: kv[1], reverse=True)[:3]:
+            s_txt = f"{name}: {score:.2f}" if np.isfinite(score) else f"{name}: -inf"
+            cv2.putText(preview, s_txt, (10, sy), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (255, 200, 100), 1, cv2.LINE_AA)
+            sy += 18
 
-    # Bottom text banner
-    cv2.putText(preview, f"RAW:  {decoder.raw_text}", (12, h - 72), cv2.FONT_HERSHEY_SIMPLEX, 0.72, (255, 255, 255), 2, cv2.LINE_AA)
-    snap_state = "ON" if decoder.snap_enabled else "OFF"
-    cv2.putText(
-        preview,
-        f"SNAP ({snap_state}): {decoder.snapped_text}",
-        (12, h - 40),
-        cv2.FONT_HERSHEY_SIMPLEX,
-        0.72,
-        (0, 255, 255) if decoder.snap_enabled else (180, 180, 180),
-        2,
-        cv2.LINE_AA,
+    if flash_text:
+        cv2.putText(preview, f"+ {flash_text}", (w - 150, 42), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2, cv2.LINE_AA)
+
+    # Mode banner clearly distinguishes closed-vocabulary name-spotting vs open spelling.
+    mode_banner = (
+        "MODE: NAME-SPOTTING (CLOSED VOCABULARY)"
+        if spotter_mode
+        else "MODE: OPEN SPELLING"
     )
+    banner_col = (255, 180, 0) if spotter_mode else (100, 255, 100)
+    cv2.putText(preview, mode_banner, (12, h - 100), cv2.FONT_HERSHEY_SIMPLEX, 0.55, banner_col, 2, cv2.LINE_AA)
+
+    cv2.putText(preview, f"RAW:  {decoder.raw_text}", (12, h - 72), cv2.FONT_HERSHEY_SIMPLEX, 0.72, (255, 255, 255), 2, cv2.LINE_AA)
+    if spotter_mode and spotter_text:
+        shown = f"SPOT (CLOSED): {spotter_text}"
+        shown_col = (255, 200, 0)
+    else:
+        snap_state = "ON" if decoder.snap_enabled else "OFF"
+        rule = decoder.snap_rule
+        rule_tag = f"/{rule}" if rule != "none" else ""
+        shown = f"SNAP ({snap_state}{rule_tag}): {decoder.snapped_text}"
+        shown_col = (0, 255, 255) if decoder.snap_enabled else (180, 180, 180)
+    cv2.putText(preview, shown, (12, h - 40), cv2.FONT_HERSHEY_SIMPLEX, 0.72, shown_col, 2, cv2.LINE_AA)
     cv2.putText(
         preview,
-        "q: quit | BACKSPACE: del | c: clear | SPACE: space | n: toggle snap",
+        "q: quit | BKSP: del | c: clear | SPACE: space | n: snap | m: spotter",
         (12, h - 12),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.48,
+        0.47,
         (220, 220, 220),
         1,
         cv2.LINE_AA,
@@ -154,6 +176,12 @@ def main(argv: list[str] | None = None) -> int:
     known_names = [n.strip().upper() for n in args.names.split(",") if n.strip()]
     clf = LetterClassifier.load(args.model)
     decoder = LetterDecoder(known_names=known_names)
+    spotter = NameSpotter(class_names=clf.model_class_names, known_names=known_names)
+    spotter_mode = False
+    spotter_segment: list[np.ndarray] = []
+    spotter_release_streak = 0
+    spotter_result: dict | None = None
+    spotter_text = ""
     print(
         f"Loaded model from {args.model} | variant={clf.feature_variant} "
         f"| classes={len(clf.labels)} | snap names={known_names}"
@@ -205,14 +233,30 @@ def main(argv: list[str] | None = None) -> int:
 
             hand_present = feat is not None
             if feat is not None:
+                prob_vec = clf.predict_proba_vector(feat)
                 topk = clf.predict_topk(feat, k=3)
                 top_label, top_conf = topk[0]
             else:
+                prob_vec = None
                 topk = []
                 top_label, top_conf = None, 0.0
 
+            # Track hand-present segment for closed-vocabulary Viterbi name spotting.
+            if hand_present and prob_vec is not None and top_label != "IDLE":
+                spotter_segment.append(prob_vec)
+                spotter_release_streak = 0
+            else:
+                spotter_release_streak += 1
+                if spotter_segment and spotter_release_streak >= DECODER_RELEASE_FRAMES:
+                    spotter_result = spotter.spot(spotter_segment)
+                    if spotter_mode and spotter_result["accepted"] is not None:
+                        spotter_text = spotter_result["accepted"]
+                        flash_text = spotter_text
+                        flash_until = now + 1.0
+                    spotter_segment.clear()
+
             accepted = decoder.update(top_label, top_conf, hand_present)
-            if accepted is not None:
+            if accepted is not None and not spotter_mode:
                 flash_text = accepted
                 flash_until = now + 0.8
 
@@ -236,6 +280,9 @@ def main(argv: list[str] | None = None) -> int:
                 topk=topk,
                 fps=fps,
                 flash_text=flash_text if now < flash_until else "",
+                spotter_mode=spotter_mode,
+                spotter_result=spotter_result,
+                spotter_text=spotter_text,
             )
             cv2.imshow(window_name, preview)
 
@@ -246,10 +293,18 @@ def main(argv: list[str] | None = None) -> int:
                 decoder.backspace()
             elif key == ord("c"):
                 decoder.clear()
+                spotter_segment.clear()
+                spotter_result = None
+                spotter_text = ""
             elif key == ord(" "):
                 decoder.add_space()
             elif key == ord("n"):
                 decoder.toggle_snap()
+            elif key == ord("m"):
+                spotter_mode = not spotter_mode
+                spotter_segment.clear()
+                spotter_result = None
+                spotter_text = ""
     finally:
         cap.release()
         cv2.destroyAllWindows()

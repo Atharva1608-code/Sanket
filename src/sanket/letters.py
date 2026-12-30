@@ -208,6 +208,19 @@ class LetterClassifier:
         pred_ids = np.asarray(self.model.classes_, dtype=np.int64)[best_pos]
         return pred_ids, confidences
 
+    @property
+    def model_class_names(self) -> list[str]:
+        """Class names ordered to match `predict_proba` columns."""
+        return [
+            self.id_to_label.get(int(c), str(int(c)))
+            for c in np.asarray(self.model.classes_, dtype=np.int64).tolist()
+        ]
+
+    def predict_proba_vector(self, features63: np.ndarray) -> np.ndarray:
+        """Return the 1D probability vector aligned with `model_class_names`."""
+        X_feat = self._to_model_features(features63)
+        return np.asarray(self.model.predict_proba(X_feat)[0], dtype=np.float32)
+
     def predict_topk(self, features63: np.ndarray, k: int = 3) -> list[tuple[str, float]]:
         """Return top-`k` `(label, probability)` predictions for a single 63-d vector."""
         X_feat = self._to_model_features(features63)
