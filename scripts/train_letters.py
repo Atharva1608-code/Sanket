@@ -18,6 +18,7 @@ from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.model_selection import train_test_split
 
 from sanket.config import DATA_DIR, OWN_LETTER_CLASSES, PROJECT_ROOT
+from sanket.letter_features import BASE_VARIANTS
 from sanket.letters import (
     LetterClassifier,
     build_union_labels,
@@ -58,6 +59,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Classifier family (default: knn).",
     )
     parser.add_argument(
+        "--feature",
+        choices=BASE_VARIANTS,
+        default="xyz63",
+        help="Feature variant computed from base 63-d landmarks (default: xyz63).",
+    )
+    parser.add_argument(
+        "--classes",
+        nargs="+",
+        default=None,
+        help="Optional closed class list, space- or comma-separated (default: all union classes).",
+    )
+    parser.add_argument(
+        "--own-only",
+        action="store_true",
+        help="Train/evaluate only experiment B (own sessions only), skipping public dataset.",
+    )
+    parser.add_argument(
         "--mirror-aug",
         action=argparse.BooleanOptionalAction,
         default=True,
@@ -83,6 +101,36 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Optional cap per class in public dataset (for fast smoke tests).",
     )
     return parser.parse_args(argv)
+
+
+def _parse_classes(raw: list[str] | None) -> list[str] | None:
+    if raw is None:
+        return None
+    items: list[str] = []
+    for entry in raw:
+        items.extend(part.strip() for part in str(entry).split(",") if part.strip())
+    return items or None
+
+
+def _filter_to_classes(
+    X: np.ndarray,
+    y_raw: np.ndarray,
+    raw_class_names: list[str],
+    label_to_id: dict[str, int],
+) -> tuple[np.ndarray, np.ndarray]:
+    keep_idx: list[int] = []
+    mapped_y: list[int] = []
+    for i, cls_idx in enumerate(y_raw.tolist()):
+        name = raw_class_names[cls_idx]
+        if name in label_to_id:
+            keep_idx.append(i)
+            mapped_y.append(label_to_id[name])
+    if not keep_idx:
+        return (
+            np.zeros((0, X.shape[1]), dtype=np.float32),
+            np.zeros((0,), dtype=np.int64),
+        )
+    return X[np.array(keep_idx, dtype=np.int64)], np.array(mapped_y, dtype=np.int64)
 
 
 def _expand_globs(patterns: list[str]) -> list[Path]:
@@ -206,39 +254,84 @@ def main(argv: list[str] | None = None) -> int:
     if overlap:
         raise ValueError(f"Files appear in both --own-train and --own-test: {sorted(overlap)}")
 
-    # Build union label map (A-Z + 8 + IDLE = 28 classes, plus any unexpected class names)
-    ds_meta = load_alphabet_dataset(args.dataset)
+    # Build label map (closed --classes if given, otherwise union of all classes)
+    requested_classes = _parse_classes(args.classes)
     own_tr_meta = load_own_sessions(own_train_files)
     own_te_meta = load_own_sessions(own_test_files) if own_test_files else {"class_names": []}
-    label_to_id = build_union_labels(
-        ds_meta["class_names"],
-        own_tr_meta["class_names"],
-        own_te_meta["class_names"],
-    )
+    if args.own_only:
+        ds_meta: dict[str, Any] = {"class_names": [], "feature_spec": {}}
+    else:
+        ds_meta = load_alphabet_dataset(args.dataset)
+
+    if requested_classes is not None:
+        label_to_id = {name: idx for idx, name in enumerate(sorted(set(requested_classes)))}
+    else:
+        label_to_id = build_union_labels(
+            ds_meta["class_names"],
+            own_tr_meta["class_names"],
+            own_te_meta["class_names"],
+        )
     id_to_label = {v: k for k, v in label_to_id.items()}
     demo_ids = {label_to_id[c] for c in OWN_LETTER_CLASSES if c in label_to_id}
-    print(f"Union label set: {len(label_to_id)} classes | model={args.model} | mirror_aug={args.mirror_aug} | own_repeat={args.own_repeat} | seed={args.seed}")
-
-    # Reload mapped into the union label map
-    ds = load_alphabet_dataset(args.dataset, label_to_id=label_to_id)
-    X_ds, y_ds = ds["X"], ds["y"]
-    if args.max_dataset_per_class is not None:
-        X_ds, y_ds = _cap_per_class(X_ds, y_ds, args.max_dataset_per_class, seed=args.seed)
-        print(f"Capped dataset to <= {args.max_dataset_per_class} per class ({len(y_ds)} total)")
-
-    X_ds_tr, X_ds_te, y_ds_tr, y_ds_te = train_test_split(
-        X_ds, y_ds, test_size=0.2, stratify=y_ds, random_state=args.seed
-    )
     print(
-        "WARNING: Dataset test split (80/20 stratified) is OPTIMISTIC "
-        "(single signer, plain background, near-duplicate images)."
+        f"Label set: {len(label_to_id)} classes | feature={args.feature} | "
+        f"model={args.model} | mirror_aug={args.mirror_aug} | "
+        f"own_only={args.own_only} | own_repeat={args.own_repeat} | seed={args.seed}"
     )
 
-    own_tr = load_own_sessions(own_train_files, label_to_id=label_to_id)
+    # Load and filter public dataset (unless --own-only)
+    ds_spec: dict[str, Any] = {}
+    X_ds_tr = np.zeros((0, 63), dtype=np.float32)
+    y_ds_tr = np.zeros((0,), dtype=np.int64)
+    X_ds_te = np.zeros((0, 63), dtype=np.float32)
+    y_ds_te = np.zeros((0,), dtype=np.int64)
+    if not args.own_only:
+        ds = load_alphabet_dataset(args.dataset)
+        ds_spec = ds.get("feature_spec", {})
+        X_ds, y_ds = _filter_to_classes(ds["X"], ds["y"], ds["class_names"], label_to_id)
+        if args.max_dataset_per_class is not None:
+            X_ds, y_ds = _cap_per_class(X_ds, y_ds, args.max_dataset_per_class, seed=args.seed)
+            print(f"Capped dataset to <= {args.max_dataset_per_class} per class ({len(y_ds)} total)")
+        if len(y_ds) > 0:
+            X_ds_tr, X_ds_te, y_ds_tr, y_ds_te = train_test_split(
+                X_ds, y_ds, test_size=0.2, stratify=y_ds, random_state=args.seed
+            )
+            print(
+                "WARNING: Dataset test split (80/20 stratified) is OPTIMISTIC "
+                "(single signer, plain background, near-duplicate images)."
+            )
+
+    # Load and filter own sessions (respecting each file's own class_names)
+    def _load_filtered_own(paths: list[Path]) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[dict[str, Any]]]:
+        from sanket.recorder import load_session
+
+        Xs, ys, tss, specs = [], [], [], []
+        for p in sorted(paths):
+            sess = load_session(p)
+            if sess["X"].shape[0] == 0:
+                continue
+            xf, yf = _filter_to_classes(sess["X"], sess["y"], [str(c) for c in sess["class_names"]], label_to_id)
+            if len(yf) == 0:
+                continue
+            Xs.append(xf)
+            ys.append(yf)
+            tss.append(np.asarray(sess["timestamps"], dtype=np.float64)[
+                np.isin([str(sess["class_names"][i]) for i in sess["y"].tolist()], list(label_to_id.keys()))
+            ])
+            specs.append(sess["feature_spec"])
+        if not Xs:
+            return (
+                np.zeros((0, 63), dtype=np.float32),
+                np.zeros((0,), dtype=np.int64),
+                np.zeros((0,), dtype=np.float64),
+                specs,
+            )
+        return np.concatenate(Xs, axis=0), np.concatenate(ys, axis=0), np.concatenate(tss, axis=0), specs
+
+    X_own_all, y_own_all, ts_own_all, own_specs = _load_filtered_own(own_train_files)
     if own_test_files:
-        own_te = load_own_sessions(own_test_files, label_to_id=label_to_id)
-        X_own_tr, y_own_tr = own_tr["X"], own_tr["y"]
-        X_own_te, y_own_te = own_te["X"], own_te["y"]
+        X_own_te, y_own_te, _ts_te, _te_specs = _load_filtered_own(own_test_files)
+        X_own_tr, y_own_tr = X_own_all, y_own_all
         own_split_mode = "separate_sessions"
         print(
             f"Own split: {len(own_train_files)} train session(s) ({len(y_own_tr)} samples), "
@@ -246,7 +339,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         X_own_tr, y_own_tr, X_own_te, y_own_te = split_own_by_time(
-            own_tr["X"], own_tr["y"], own_tr["timestamps"], train_frac=0.7
+            X_own_all, y_own_all, ts_own_all, train_frac=0.7
         )
         own_split_mode = "time_70_30_same_sessions"
         print(
@@ -256,26 +349,36 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"Own split (time order): train={len(y_own_tr)}, test={len(y_own_te)}.")
 
-    # Prepare training sets for experiments A, B, C
+    # Prepare training sets
     X_own_tr_rep = np.tile(X_own_tr, (args.own_repeat, 1))
     y_own_tr_rep = np.tile(y_own_tr, args.own_repeat)
 
-    experiments = {
-        "A_dataset_only": _apply_mirror_aug(X_ds_tr, y_ds_tr, args.mirror_aug),
-        "B_own_only": _apply_mirror_aug(X_own_tr_rep, y_own_tr_rep, args.mirror_aug),
-        "C_dataset_plus_own": _apply_mirror_aug(
-            np.concatenate([X_ds_tr, X_own_tr_rep], axis=0),
-            np.concatenate([y_ds_tr, y_own_tr_rep], axis=0),
-            args.mirror_aug,
-        ),
-    }
+    if args.own_only:
+        experiments = {
+            "B_own_only": _apply_mirror_aug(X_own_tr, y_own_tr, args.mirror_aug),
+        }
+    else:
+        experiments = {
+            "A_dataset_only": _apply_mirror_aug(X_ds_tr, y_ds_tr, args.mirror_aug),
+            "B_own_only": _apply_mirror_aug(X_own_tr_rep, y_own_tr_rep, args.mirror_aug),
+            "C_dataset_plus_own": _apply_mirror_aug(
+                np.concatenate([X_ds_tr, X_own_tr_rep], axis=0),
+                np.concatenate([y_ds_tr, y_own_tr_rep], axis=0),
+                args.mirror_aug,
+            ),
+        }
 
     trained_models: dict[str, LetterClassifier] = {}
     results: dict[str, dict[str, Any]] = {}
     summary_rows: list[dict[str, Any]] = []
 
     for exp_name, (X_tr, y_tr) in experiments.items():
-        clf = LetterClassifier(model_type=args.model, seed=args.seed, labels=label_to_id)
+        clf = LetterClassifier(
+            model_type=args.model,
+            feature_variant=args.feature,
+            seed=args.seed,
+            labels=label_to_id,
+        )
         clf.fit(X_tr, y_tr)
         trained_models[exp_name] = clf
 
@@ -285,7 +388,7 @@ def main(argv: list[str] | None = None) -> int:
                 clf, mirror_features(X_own_te), y_own_te, id_to_label, demo_ids
             ),
         }
-        if exp_name in ("A_dataset_only", "C_dataset_plus_own"):
+        if exp_name in ("A_dataset_only", "C_dataset_plus_own") and len(y_ds_te) > 0:
             evals["ds_raw"] = _evaluate_split(clf, X_ds_te, y_ds_te, id_to_label, demo_ids)
             evals["ds_mirrored"] = _evaluate_split(
                 clf, mirror_features(X_ds_te), y_ds_te, id_to_label, demo_ids
@@ -336,10 +439,10 @@ def main(argv: list[str] | None = None) -> int:
         f"own_mirrored={results[best_name]['own_mirrored']['overall_acc']:.4f})"
     )
 
-    ds_spec = ds.get("feature_spec", {})
-    own_spec = own_tr["feature_specs"][0] if own_tr["feature_specs"] else {}
+    own_spec = own_specs[0] if own_specs else {}
     feature_spec: dict[str, Any] = {
         "feature_dim": 63,
+        "feature_variant": args.feature,
         "normalization": ds_spec.get("normalization") or own_spec.get("normalization", ""),
         "mediapipe_version": ds_spec.get("mediapipe_version") or own_spec.get("mediapipe_version", ""),
         "dataset_det_confidence": ds_spec.get("det_confidence"),
@@ -348,8 +451,10 @@ def main(argv: list[str] | None = None) -> int:
         "own_pres_confidence": own_spec.get("pres_confidence"),
         "mirror_aug": bool(args.mirror_aug),
         "model_type": args.model,
+        "own_only": bool(args.own_only),
         "own_repeat": int(args.own_repeat),
         "seed": int(args.seed),
+        "classes": sorted(label_to_id.keys()),
         "best_experiment": best_name,
         "own_split_mode": own_split_mode,
         "demo_classes": list(OWN_LETTER_CLASSES),

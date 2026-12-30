@@ -25,6 +25,16 @@ ASL_ALPHABET_TEST_DIR: Path = (
 )
 OWN_LETTERS_DIR: Path = DATA_DIR / "own_letters"
 OWN_LETTER_CLASSES: tuple[str, ...] = ("T", "A", "R", "U", "N", "S", "K", "E", "8", "IDLE")
+
+# Live letter decoder defaults
+DECODER_MIN_CONFIDENCE: float = 0.6
+DECODER_WINDOW_SIZE: int = 15
+DECODER_MAJORITY_FRAC: float = 0.7
+DECODER_STABLE_FRAMES: int = 8
+DECODER_RELEASE_FRAMES: int = 5
+DECODER_SNAP_CUTOFF: float = 0.6
+DEMO_KNOWN_NAMES: tuple[str, ...] = ("SANKET", "TARUN")
+
 MP_MODELS_DIR: Path = PROJECT_ROOT / "mp_models"
 MODELS_DIR: Path = PROJECT_ROOT / "models"
 LOGS_DIR: Path = PROJECT_ROOT / "logs"

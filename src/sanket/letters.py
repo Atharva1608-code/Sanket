@@ -15,6 +15,7 @@ from sklearn.neighbors import KNeighborsClassifier
 from sklearn.neural_network import MLPClassifier
 
 from sanket.config import HAND_FEATURE_DIM
+from sanket.letter_features import compute_features
 from sanket.recorder import load_session
 
 FULL_ALPHABET_PLUS_EXTRAS: tuple[str, ...] = tuple(string.ascii_uppercase) + ("8", "IDLE")
@@ -160,12 +161,14 @@ class LetterClassifier:
         self,
         model_type: str = "knn",
         *,
+        feature_variant: str = "xyz63",
         seed: int = 0,
         labels: Mapping[str, int] | None = None,
         estimator: Any = None,
         feature_spec: Mapping[str, Any] | None = None,
     ) -> None:
         self.model_type = model_type
+        self.feature_variant = str(feature_variant)
         self.seed = seed
         self.labels: dict[str, int] = dict(labels) if labels is not None else {}
         self.id_to_label: dict[int, str] = {v: k for k, v in self.labels.items()}
@@ -185,23 +188,39 @@ class LetterClassifier:
         else:
             raise ValueError(f"Unsupported model_type: {model_type!r} (expected 'knn' or 'mlp')")
 
+    def _to_model_features(self, X63: np.ndarray) -> np.ndarray:
+        """Transform base 63-d hand features into this model's `feature_variant`."""
+        return compute_features(X63, self.feature_variant)
+
     def fit(self, X: np.ndarray, y: np.ndarray) -> "LetterClassifier":
-        """Fit the underlying scikit-learn estimator."""
-        X_arr = np.asarray(X, dtype=np.float32)
+        """Fit the underlying scikit-learn estimator on base 63-d hand features."""
+        X_feat = self._to_model_features(X)
         y_arr = np.asarray(y, dtype=np.int64)
-        self.model.fit(X_arr, y_arr)
+        self.model.fit(X_feat, y_arr)
         return self
 
     def predict_batch(self, X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Return `(predicted_class_ids, confidences)` for a batch `(N, 63)`."""
-        X_arr = np.asarray(X, dtype=np.float32)
-        if X_arr.ndim == 1:
-            X_arr = X_arr.reshape(1, -1)
-        probs = self.model.predict_proba(X_arr)
+        """Return `(predicted_class_ids, confidences)` for a batch of base 63-d vectors."""
+        X_feat = self._to_model_features(X)
+        probs = self.model.predict_proba(X_feat)
         best_pos = np.argmax(probs, axis=1)
         confidences = probs[np.arange(probs.shape[0]), best_pos].astype(np.float32)
         pred_ids = np.asarray(self.model.classes_, dtype=np.int64)[best_pos]
         return pred_ids, confidences
+
+    def predict_topk(self, features63: np.ndarray, k: int = 3) -> list[tuple[str, float]]:
+        """Return top-`k` `(label, probability)` predictions for a single 63-d vector."""
+        X_feat = self._to_model_features(features63)
+        probs = self.model.predict_proba(X_feat)[0]
+        k_eff = max(1, min(int(k), int(probs.shape[0])))
+        order = np.argsort(probs)[::-1][:k_eff]
+        classes = np.asarray(self.model.classes_, dtype=np.int64)
+        results: list[tuple[str, float]] = []
+        for pos in order:
+            cls_id = int(classes[pos])
+            label = self.id_to_label.get(cls_id, str(cls_id))
+            results.append((label, float(probs[pos])))
+        return results
 
     def predict(self, features63: np.ndarray) -> tuple[str, float]:
         """Predict `(label, confidence)` for a single 63-dim hand feature vector."""
@@ -222,7 +241,8 @@ class LetterClassifier:
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         lbls = dict(labels) if labels is not None else self.labels
-        spec = dict(feature_spec) if feature_spec is not None else self.feature_spec
+        spec = dict(feature_spec) if feature_spec is not None else dict(self.feature_spec)
+        spec.setdefault("feature_variant", self.feature_variant)
         self.labels = lbls
         self.id_to_label = {v: k for k, v in lbls.items()}
         self.feature_spec = spec
@@ -247,6 +267,7 @@ class LetterClassifier:
                 spec = json.load(fh)
         return cls(
             model_type=str(spec.get("model_type", "knn")),
+            feature_variant=str(spec.get("feature_variant", "xyz63")),
             seed=int(spec.get("seed", 0)),
             labels=labels,
             estimator=estimator,

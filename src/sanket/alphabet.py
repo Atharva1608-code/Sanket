@@ -194,14 +194,48 @@ def make_single_hand_landmarker(
     return mp, hands
 
 
+def _extract_raw_landmarks(
+    result: Any,
+    lms: Sequence[Any],
+    frame_w: int,
+    frame_h: int,
+) -> dict[str, Any]:
+    """Build raw image/world landmark dict from a MediaPipe HandLandmarkerResult."""
+    landmarks_img = np.array([[lm.x, lm.y, lm.z] for lm in lms], dtype=np.float32)
+    world_lists = getattr(result, "hand_world_landmarks", None)
+    if world_lists and world_lists[0]:
+        landmarks_world = np.array(
+            [[lm.x, lm.y, lm.z] for lm in world_lists[0]],
+            dtype=np.float32,
+        )
+        has_world = True
+    else:
+        landmarks_world = np.zeros((21, 3), dtype=np.float32)
+        has_world = False
+    return {
+        "landmarks_img": landmarks_img,
+        "landmarks_world": landmarks_world,
+        "has_world": has_world,
+        "frame_w": int(frame_w),
+        "frame_h": int(frame_h),
+    }
+
+
 def detect_hand_in_rgb(
     rgb: np.ndarray,
     mp: Any,
     hands: Any,
-) -> tuple[np.ndarray, np.ndarray, str, float] | None:
+    *,
+    return_raw: bool = False,
+) -> (
+    tuple[np.ndarray, np.ndarray, str, float]
+    | tuple[np.ndarray, np.ndarray, str, float, dict[str, Any]]
+    | None
+):
     """Detect a single hand in an RGB image.
 
-    Returns `(features_63, pts_px_21x3, handedness_label, handedness_score)` or `None`.
+    Returns `(features_63, pts_px_21x3, handedness_label, handedness_score)`
+    (plus raw landmark dict when `return_raw=True`), or `None`.
     """
     h, w = rgb.shape[:2]
     mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
@@ -217,6 +251,8 @@ def detect_hand_in_rgb(
     else:
         label = "Unknown"
         score = 0.0
+    if return_raw:
+        return features, pts_px, label, score, _extract_raw_landmarks(result, lms, w, h)
     return features, pts_px, label, score
 
 
@@ -226,26 +262,33 @@ def extract_single_hand_features(
     mp: Any = None,
     *,
     return_landmarks: bool = False,
+    return_raw: bool = False,
 ) -> (
     tuple[np.ndarray | None, str, float]
     | tuple[np.ndarray | None, np.ndarray | None, str, float]
+    | tuple[np.ndarray | None, np.ndarray | None, str, float, dict[str, Any] | None]
 ):
     """Extract normalized 63-dim single-hand features from an RGB frame.
 
     Single shared code path used by alphabet extraction, the webcam recorder,
-    and the live app. When `return_landmarks=False` (default), returns
-    `(features_63_or_None, handedness_label, handedness_score)`.
-    When `return_landmarks=True`, returns
-    `(features_63_or_None, pts_px_21x3_or_None, handedness_label, handedness_score)`.
+    and the live app. When `return_landmarks=False` and `return_raw=False`
+    (default), returns `(features_63_or_None, handedness_label, handedness_score)`.
+    When `return_raw=True`, returns
+    `(features_63_or_None, pts_px_21x3_or_None, handedness_label, handedness_score, raw_dict_or_None)`.
     """
     if mp is None:
         import mediapipe as mp  # lazy import
 
-    det_res = detect_hand_in_rgb(rgb, mp, hands)
+    det_res = detect_hand_in_rgb(rgb, mp, hands, return_raw=return_raw)
     if det_res is None:
+        if return_raw:
+            return None, None, "", 0.0, None
         if return_landmarks:
             return None, None, "", 0.0
         return None, "", 0.0
+    if return_raw:
+        feat, pts_px, label, score, raw = det_res
+        return feat, pts_px, label, score, raw
     feat, pts_px, label, score = det_res
     if return_landmarks:
         return feat, pts_px, label, score
@@ -263,6 +306,7 @@ def extract_alphabet(
     det: float = DEFAULT_DET_CONFIDENCE,
     seed: int = 0,
     model_dir: Path = MP_MODELS_DIR,
+    store_raw: bool = False,
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """Sample ASL Alphabet images, extract 63-dim hand landmarks, and save dataset files."""
@@ -310,10 +354,14 @@ def extract_alphabet(
     source_files: list[str] = []
     handedness_list: list[str] = []
     handedness_scores: list[float] = []
+    raw_img_list: list[np.ndarray] = []
+    raw_world_list: list[np.ndarray] = []
+    raw_w_list: list[int] = []
+    raw_h_list: list[int] = []
     report_rows: list[dict[str, Any]] = []
     label_to_id = {cls: i for i, cls in enumerate(ordered_classes)}
 
-    def _detect_path(img_path: Path) -> tuple[np.ndarray, str, float] | None:
+    def _detect_path(img_path: Path) -> tuple[np.ndarray, str, float, dict[str, Any] | None] | None:
         bgr = cv2.imread(str(img_path))
         if bgr is None:
             logger.warning("Failed to read image: %s", img_path)
@@ -327,10 +375,17 @@ def extract_alphabet(
                 interpolation=cv2.INTER_CUBIC,
             )
         rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+        if store_raw:
+            feat, _pts_px, hd_label, hd_score, raw = extract_single_hand_features(
+                rgb, hands, mp=mp, return_raw=True
+            )
+            if feat is None:
+                return None
+            return feat, hd_label, hd_score, raw
         feat, hd_label, hd_score = extract_single_hand_features(rgb, hands, mp=mp)
         if feat is None:
             return None
-        return feat, hd_label, hd_score
+        return feat, hd_label, hd_score, None
 
     try:
         for cls in ordered_classes:
@@ -342,12 +397,17 @@ def extract_alphabet(
             )
             hd_counter: Counter[str] = Counter()
             for img_path, det_res in detections:
-                feat, hd_label, hd_score = det_res
+                feat, hd_label, hd_score, raw = det_res
                 X_list.append(feat)
                 y_list.append(label_to_id[cls])
                 source_files.append(f"{cls}/{img_path.name}")
                 handedness_list.append(hd_label)
                 handedness_scores.append(hd_score)
+                if store_raw and raw is not None:
+                    raw_img_list.append(raw["landmarks_img"])
+                    raw_world_list.append(raw["landmarks_world"])
+                    raw_w_list.append(raw["frame_w"])
+                    raw_h_list.append(raw["frame_h"])
                 hd_counter[hd_label] += 1
 
             found = len(detections)
@@ -404,6 +464,29 @@ def extract_alphabet(
         handedness=handedness_arr,
         handedness_score=handedness_score_arr,
     )
+    if store_raw:
+        img_arr = (
+            np.stack(raw_img_list).astype(np.float32)
+            if raw_img_list
+            else np.zeros((0, 21, 3), dtype=np.float32)
+        )
+        world_arr = (
+            np.stack(raw_world_list).astype(np.float32)
+            if raw_world_list
+            else np.zeros((0, 21, 3), dtype=np.float32)
+        )
+        np.savez_compressed(
+            out_dir / "alphabet_landmarks_raw.npz",
+            landmarks_img=img_arr,
+            landmarks_world=world_arr,
+            frame_w=np.array(raw_w_list, dtype=np.int32),
+            frame_h=np.array(raw_h_list, dtype=np.int32),
+            source_files=source_files_arr,
+            y=y_arr,
+            class_names=class_names_arr,
+            format_version=np.array(2, dtype=np.int32),
+        )
+        print(f"Saved raw landmarks -> {out_dir / 'alphabet_landmarks_raw.npz'}")
     with (out_dir / "labels.json").open("w", encoding="utf-8") as fh:
         json.dump(label_to_id, fh, indent=2)
 

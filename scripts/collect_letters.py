@@ -294,11 +294,11 @@ def main(argv: list[str] | None = None) -> int:
 
             # Process raw (non-mirrored) frame using the shared single-hand feature path.
             rgb_raw = cv2.cvtColor(bgr_raw, cv2.COLOR_BGR2RGB)
-            feat, pts_px, hd_label, hd_score = extract_single_hand_features(
+            feat, pts_px, hd_label, hd_score, raw = extract_single_hand_features(
                 rgb_raw,
                 hands,
                 mp=mp,
-                return_landmarks=True,
+                return_raw=True,
             )
 
             recorded, burst_completed = session.maybe_record(
@@ -307,6 +307,7 @@ def main(argv: list[str] | None = None) -> int:
                 hd_score,
                 mono_now=now,
                 wall_timestamp=time.time(),
+                raw=raw,
             )
             if burst_completed:
                 _persist_session(session, session_path, feature_spec)

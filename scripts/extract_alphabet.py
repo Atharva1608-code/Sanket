@@ -67,6 +67,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Directory containing hand_landmarker.task (default: mp_models).",
     )
     parser.add_argument(
+        "--store-raw",
+        action="store_true",
+        help="Also save landmarks_img and landmarks_world to alphabet_landmarks_raw.npz.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="List sampled counts without running MediaPipe or writing files.",
@@ -94,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:
         det=args.det,
         seed=args.seed,
         model_dir=args.model_dir,
+        store_raw=args.store_raw,
         dry_run=args.dry_run,
     )
     return 0

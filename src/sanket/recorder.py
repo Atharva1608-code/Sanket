@@ -19,6 +19,7 @@ from sanket.config import HAND_FEATURE_DIM
 
 MIN_HANDEDNESS_SCORE_LETTER: float = 0.5
 IDLE_CLASS_NAME: str = "IDLE"
+SESSION_FORMAT_VERSION: int = 2
 
 
 def should_record_sample(
@@ -78,6 +79,10 @@ class RecordingSession:
     handedness: list[str] = field(default_factory=list)
     handedness_scores: list[float] = field(default_factory=list)
     timestamps: list[float] = field(default_factory=list)
+    landmarks_img: list[np.ndarray] = field(default_factory=list)
+    landmarks_world: list[np.ndarray] = field(default_factory=list)
+    frame_w: list[int] = field(default_factory=list)
+    frame_h: list[int] = field(default_factory=list)
 
     @property
     def current_class(self) -> str:
@@ -152,6 +157,7 @@ class RecordingSession:
         *,
         mono_now: float,
         wall_timestamp: float,
+        raw: dict[str, Any] | None = None,
     ) -> tuple[bool, bool]:
         """Try recording one frame.
 
@@ -181,6 +187,11 @@ class RecordingSession:
         self.handedness.append(str(handedness_label))
         self.handedness_scores.append(float(handedness_score))
         self.timestamps.append(float(wall_timestamp))
+        if raw is not None:
+            self.landmarks_img.append(np.asarray(raw["landmarks_img"], dtype=np.float32).copy())
+            self.landmarks_world.append(np.asarray(raw["landmarks_world"], dtype=np.float32).copy())
+            self.frame_w.append(int(raw["frame_w"]))
+            self.frame_h.append(int(raw["frame_h"]))
         self.last_sample_time = mono_now
         self.current_burst_count += 1
 
@@ -207,6 +218,11 @@ class RecordingSession:
         del self.handedness[-n:]
         del self.handedness_scores[-n:]
         del self.timestamps[-n:]
+        if self.landmarks_img:
+            del self.landmarks_img[-n:]
+            del self.landmarks_world[-n:]
+            del self.frame_w[-n:]
+            del self.frame_h[-n:]
         return n
 
     def to_arrays(self) -> dict[str, np.ndarray]:
@@ -216,7 +232,7 @@ class RecordingSession:
             if self.features
             else np.zeros((0, HAND_FEATURE_DIM), dtype=np.float32)
         )
-        return {
+        out: dict[str, np.ndarray] = {
             "X": X,
             "y": np.array(self.labels, dtype=np.int64),
             "class_names": np.array(self.classes),
@@ -225,6 +241,12 @@ class RecordingSession:
             "timestamps": np.array(self.timestamps, dtype=np.float64),
             "signer": np.array(str(self.signer)),
         }
+        if self.landmarks_img:
+            out["landmarks_img"] = np.stack(self.landmarks_img).astype(np.float32)
+            out["landmarks_world"] = np.stack(self.landmarks_world).astype(np.float32)
+            out["frame_w"] = np.array(self.frame_w, dtype=np.int32)
+            out["frame_h"] = np.array(self.frame_h, dtype=np.int32)
+        return out
 
 
 def unique_session_path(
@@ -257,29 +279,45 @@ def save_session(
     timestamps: np.ndarray,
     signer: str,
     feature_spec: dict[str, Any],
+    landmarks_img: np.ndarray | None = None,
+    landmarks_world: np.ndarray | None = None,
+    frame_w: np.ndarray | None = None,
+    frame_h: np.ndarray | None = None,
+    format_version: int = SESSION_FORMAT_VERSION,
 ) -> Path:
     """Atomically save a recorded session `.npz` file without using pickle."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_suffix(".tmp.npz")
-    np.savez_compressed(
-        tmp_path,
-        X=np.asarray(X, dtype=np.float32),
-        y=np.asarray(y, dtype=np.int64),
-        class_names=np.array([str(c) for c in class_names]),
-        handedness=np.array([str(h) for h in handedness]),
-        handedness_score=np.asarray(handedness_score, dtype=np.float32),
-        timestamps=np.asarray(timestamps, dtype=np.float64),
-        signer=np.array(str(signer)),
-        feature_spec_json=np.array(json.dumps(feature_spec)),
-    )
+    payload: dict[str, Any] = {
+        "X": np.asarray(X, dtype=np.float32),
+        "y": np.asarray(y, dtype=np.int64),
+        "class_names": np.array([str(c) for c in class_names]),
+        "handedness": np.array([str(h) for h in handedness]),
+        "handedness_score": np.asarray(handedness_score, dtype=np.float32),
+        "timestamps": np.asarray(timestamps, dtype=np.float64),
+        "signer": np.array(str(signer)),
+        "feature_spec_json": np.array(json.dumps(feature_spec)),
+        "format_version": np.array(int(format_version), dtype=np.int32),
+    }
+    if landmarks_img is not None:
+        payload["landmarks_img"] = np.asarray(landmarks_img, dtype=np.float32)
+    if landmarks_world is not None:
+        payload["landmarks_world"] = np.asarray(landmarks_world, dtype=np.float32)
+    if frame_w is not None:
+        payload["frame_w"] = np.asarray(frame_w, dtype=np.int32)
+    if frame_h is not None:
+        payload["frame_h"] = np.asarray(frame_h, dtype=np.int32)
+    np.savez_compressed(tmp_path, **payload)
     os.replace(tmp_path, path)
     return path
 
 
 def load_session(path: Path) -> dict[str, Any]:
-    """Load a recorded session `.npz` file without pickle."""
+    """Load a v1 (legacy) or v2 (with raw landmarks) session `.npz` file without pickle."""
     with np.load(Path(path), allow_pickle=False) as d:
+        files = set(d.files)
+        fmt_ver = int(d["format_version"].item()) if "format_version" in files else 1
         result: dict[str, Any] = {
             "X": d["X"],
             "y": d["y"],
@@ -289,6 +327,11 @@ def load_session(path: Path) -> dict[str, Any]:
             "timestamps": d["timestamps"],
             "signer": str(d["signer"].item()),
             "feature_spec": json.loads(str(d["feature_spec_json"].item())),
+            "format_version": fmt_ver,
+            "landmarks_img": d["landmarks_img"] if "landmarks_img" in files else None,
+            "landmarks_world": d["landmarks_world"] if "landmarks_world" in files else None,
+            "frame_w": d["frame_w"] if "frame_w" in files else None,
+            "frame_h": d["frame_h"] if "frame_h" in files else None,
         }
     return result
 

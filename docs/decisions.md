@@ -19,3 +19,20 @@
 - **Mirror augmentation:** Training sets only are augmented by flipping `x` (`0, 3, 6, ...`) after wrist-centring and scaling. Every test set is evaluated both raw and mirrored.
 - **`--own-repeat`:** Own webcam training samples are repeated `R` times (default `3`) when combined with the public dataset so they carry more weight for the target webcam domain.
 - **Optimistic test-set caveat:** Both the public dataset 80/20 stratified split (single signer, plain background, near-duplicate images) and the fallback own-data 70/30 time split (same session, lighting, and signer) produce **optimistic** accuracy numbers. Use `--own-test` pointing to a separate session/signer for realistic evaluation.
+
+## 2026-12-30 — Cross-person investigation & raw landmark storage (`format_version=2`)
+
+- **Why `own_raw == own_mirrored` happens:**
+  - For **kNN**, Euclidean distance is strictly invariant to negating `x` of both query and training points. When the training set contains exact mirrored pairs `(x, mirror(x))`, predictions on `own_raw` and `own_mirrored` are mathematically identical (modulo ties).
+  - For **MLP**, SGD/Adam training with random initialization is **not** guaranteed to learn an exact sign-symmetric function. Seeing `own_raw == own_mirrored == 0.4300` on the held-out `ATHARVA` session (`A`/`T`, 200 samples) is suspicious and points to a biased/collapsed predictor or coincidental agreement rather than guaranteed equivariance — worth checking prediction distributions and confusions.
+- **Experiment protocols:**
+  - **Leave-one-signer-out (LOSO)** measures generalisation to **strangers**. With fewer than 3 signers it is **weak evidence**.
+  - **Same-signer-new-session** (train on other sessions + other signers, test on a held-out session from the same signer) is the primary metric for a **live demo signed by team members**.
+- **Richer session format (`format_version=2`):** New own-letter sessions store `landmarks_img (21, 3)`, `landmarks_world (21, 3)`, `frame_w`, and `frame_h` alongside the unchanged 63-d features. Legacy v1 sessions remain readable everywhere (`landmarks_*` load as `None`). `extract_alphabet.py --store-raw` optionally writes aligned `alphabet_landmarks_raw.npz`.
+
+## 2026-12-30 — Live letter MVP decoder & demo model decisions
+
+- **Closed demo label set:** The MVP live demo model restricts labels to the **10 demo classes** (`T, A, R, U, N, S, K, E, 8, IDLE`) via `train_letters.py --classes T,A,R,U,N,S,K,E,8,IDLE --own-only`.
+- **Why the public ASL Alphabet dataset is excluded from the demo model:** The Kaggle dataset has a single right-handed signer on a plain background (poor match to live webcam lighting/backgrounds), lacks `8` and `IDLE`, and on the LOSO experiment grid `dist_xyz` kNN achieved `0.8116` on `own_only` vs `0.8155` with the public dataset — essentially identical accuracy without risking domain bias toward the synthetic studio background.
+- **Internal feature variant transform:** `feature_spec.json` stores `feature_variant` (default `xyz63`, recommended `dist_xyz` for the demo model). `LetterClassifier.predict(features63)` and `predict_topk(features63, k=3)` apply the transform internally so live code only passes base 63-d vectors.
+- **Decoder parameters (in `src/sanket/config.py`):** `min_confidence=0.6`, `window_size=15`, `majority_frac=0.7`, `stable_frames=8`, `release_frames=5`, `snap_cutoff=0.6`, `DEMO_KNOWN_NAMES=("SANKET", "TARUN")`. Both `IDLE` and no-hand frames count as release frames so double letters work after pausing.
