@@ -14,6 +14,7 @@ from pages_home import render_home
 from pages_sign_to_text import render_sign_to_text
 from pages_team_intro import render_team_intro
 from pages_text_to_sign import render_text_to_sign
+from runtime import get_camera_worker, stop_camera_worker
 from sanket.config import DEFAULT_LETTER_MODEL_DIR, DEFAULT_WORD_MODEL_DIR, MEDIAPIPE_VERSION
 from ui import NAV_PAGES, inject_theme
 
@@ -50,11 +51,15 @@ def main() -> None:
             label_visibility="collapsed",
         )
         if selected != st.session_state["page"]:
+            if selected != "Sign to Text":
+                stop_camera_worker()
             st.session_state["page"] = selected
             st.rerun()
 
         st.markdown("---")
-        cam_active = bool(st.session_state.get("camera_active", False))
+        worker = get_camera_worker()
+        cam_active = worker.is_running
+        st.session_state["camera_active"] = cam_active
         cam_text = "🟢 Camera is on" if cam_active else "📷 Camera is off"
         st.markdown(f'<div class="sanket-cam-status">{cam_text}</div>', unsafe_allow_html=True)
 

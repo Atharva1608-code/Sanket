@@ -43,9 +43,16 @@ def certainty_label(prob: float) -> str:
 
 
 def navigate_to(page: str) -> None:
-    """Switch the active sidebar page and rerun."""
+    """Switch the active sidebar page, releasing the camera if leaving Sign to Text."""
     import streamlit as st
 
+    if page != "Sign to Text":
+        try:
+            from runtime import stop_camera_worker
+
+            stop_camera_worker()
+        except Exception:
+            pass
     st.session_state["page"] = page
     st.rerun()
 
