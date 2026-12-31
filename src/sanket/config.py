@@ -43,9 +43,16 @@ SPOTTER_MIN_MARGIN_RUNNER_UP: float = 0.25
 SPOTTER_MIN_MARGIN_BASELINE: float = -0.75
 SPOTTER_EPS: float = 1e-4
 
+# MediaPipe Tasks models
 MP_MODELS_DIR: Path = PROJECT_ROOT / "mp_models"
 MODELS_DIR: Path = PROJECT_ROOT / "models"
 LOGS_DIR: Path = PROJECT_ROOT / "logs"
+
+# Friendly UI certainty label thresholds & default model locations
+DEFAULT_WORD_MODEL_DIR: Path = MODELS_DIR / "words_seed0"
+DEFAULT_LETTER_MODEL_DIR: Path = MODELS_DIR / "letters" / "demo"
+CERTAINTY_HIGH: float = 0.8
+CERTAINTY_MED: float = 0.5
 
 # Remote sources
 ASL_CITIZEN_URL: str = (

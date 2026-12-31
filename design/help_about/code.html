@@ -1,0 +1,310 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Help &amp; About — Sanket</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#4FDBC8',
+        'on-primary': '#003731',
+        'primary-container': '#14B8A6',
+        'on-primary-container': '#00201C',
+        'secondary': '#FFB95F',
+        'on-secondary': '#2A1700',
+        'secondary-container': '#EE9800',
+        'on-secondary-container': '#2A1700',
+        'error': '#FF8796',
+        'on-error': '#400010',
+        'error-container': '#67001F',
+        'on-error-container': '#FFDADC',
+        'background': '#0C1321',
+        'on-background': '#FFFFFF',
+        'surface': '#0C1321',
+        'surface-dim': '#070E1C',
+        'surface-bright': '#323949',
+        'surface-container-lowest': '#070E1C',
+        'surface-container-low': '#151B2A',
+        'surface-container': '#19202E',
+        'surface-container-high': '#232A39',
+        'surface-container-highest': '#2E3544',
+        'on-surface': '#FFFFFF',
+        'surface-variant': '#263330',
+        'on-surface-variant': '#C0C6DA',
+        'outline': '#859490',
+        'outline-variant': '#2E3544',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Wix Madefor Display"', 'sans-serif'],
+        'headline': ['"Wix Madefor Display"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '64px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'display-md': ['48px', { lineHeight: '56px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'progress-fill': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'progress-fill': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'progress-fill': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body">
+  <div class="min-h-[1024px] flex bg-surface text-on-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Persistent Left Sidebar -->
+    <aside class="w-72 shrink-0 min-h-[1024px] bg-surface-container-low border-r border-outline-variant p-gutter-lg flex flex-col justify-between gap-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-gutter-lg">
+        <a href="../home/Home.html" class="flex items-center gap-gutter-md rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <div class="w-11 h-11 rounded-lg bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">waving_hand</span>
+          </div>
+          <div>
+            <span class="block font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Sanket</span>
+            <span class="block font-label text-label-md text-primary" data-design-text-token="label-md">Sign in. Words out.</span>
+          </div>
+        </a>
+
+        <nav aria-label="Main navigation" class="flex flex-col gap-gutter-xs">
+          <a href="../home/Home.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+            <span data-design-text-token="label-lg">Home</span>
+          </a>
+          <a href="../sign-to-text/SignToText.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">videocam</span>
+            <span data-design-text-token="label-lg">Sign to Text</span>
+          </a>
+          <a href="../text-to-sign/TextToSign.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">chat</span>
+            <span data-design-text-token="label-lg">Text to Sign</span>
+          </a>
+          <a href="../team-intro/TeamIntro.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">groups</span>
+            <span data-design-text-token="label-lg">Team Intro</span>
+          </a>
+          <a href="../help-about/HelpAndAbout.html" aria-current="page" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md bg-primary text-on-primary font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">help</span>
+            <span data-design-text-token="label-lg">Help &amp; About</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex flex-col gap-gutter-md">
+        <div class="bg-surface-container rounded-lg p-gutter-md border border-outline-variant flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-title-md text-on-surface-variant" aria-hidden="true">videocam_off</span>
+          <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Camera is off</span>
+        </div>
+
+        <div class="flex items-start gap-gutter-sm text-on-surface-variant">
+          <span class="material-symbols-outlined text-title-md text-primary shrink-0" aria-hidden="true">lock</span>
+          <p class="font-body text-label-md text-on-surface-variant text-pretty" data-design-text-token="label-md">
+            Your video is never saved. Everything stays on this computer.
+          </p>
+        </div>
+
+        <p class="font-body text-label-sm text-on-surface-variant border-t border-outline-variant pt-gutter-md text-pretty" data-design-text-token="label-sm">
+          Sanket is an assistive prototype. It does not replace human interpreters.
+        </p>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 p-page-margin max-w-5xl mx-auto flex flex-col gap-section">
+      <header class="flex flex-col gap-gutter-xs">
+        <h1 class="font-headline text-headline-lg text-on-surface" data-design-text-token="headline-lg">Help &amp; About</h1>
+        <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">
+          Simple tips, answers to common questions, and what Sanket can and can&#39;t do.
+        </p>
+      </header>
+
+      <!-- Tips for best results -->
+      <section class="flex flex-col gap-gutter-md">
+        <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Tips for best results</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-gutter-md items-stretch">
+          <article class="h-full bg-surface-container border border-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+            <span class="material-symbols-outlined text-headline-md text-secondary" aria-hidden="true">light_mode</span>
+            <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Face a light</h3>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Sit facing a window or lamp so your hand is clearly lit.</p>
+          </article>
+          <article class="h-full bg-surface-container border border-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+            <span class="material-symbols-outlined text-headline-md text-primary" aria-hidden="true">straighten</span>
+            <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Arm&#39;s length</h3>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Stay about an arm&#39;s length from your laptop camera.</p>
+          </article>
+          <article class="h-full bg-surface-container border border-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+            <span class="material-symbols-outlined text-headline-md text-primary" aria-hidden="true">wallpaper</span>
+            <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Plain wall</h3>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">A simple, uncluttered background helps Sanket see your hand.</p>
+          </article>
+          <article class="h-full bg-surface-container border border-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+            <span class="material-symbols-outlined text-headline-md text-secondary" aria-hidden="true">front_hand</span>
+            <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">One hand</h3>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Keep one hand fully inside the camera frame at a time.</p>
+          </article>
+          <article class="h-full bg-surface-container border border-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+            <span class="material-symbols-outlined text-headline-md text-primary" aria-hidden="true">hourglass_bottom</span>
+            <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Hold steady</h3>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Pause for about one second on each letter so it registers.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Common questions -->
+      <section class="flex flex-col gap-gutter-md">
+        <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Common questions</h2>
+        <div class="flex flex-col gap-gutter-sm">
+          <details class="bg-surface-container border border-outline-variant rounded-xl p-gutter-lg" open>
+            <summary class="font-title text-title-md text-on-surface cursor-pointer">Why doesn&#39;t it see my hand?</summary>
+            <p class="font-body text-body-md text-on-surface-variant mt-gutter-sm text-pretty" data-design-text-token="body-md">
+              Make sure your hand is fully inside the frame and not in shadow. Try moving slightly closer to a light or stepping back so your whole hand is visible.
+            </p>
+          </details>
+
+          <details class="bg-surface-container border border-outline-variant rounded-xl p-gutter-lg">
+            <summary class="font-title text-title-md text-on-surface cursor-pointer">Is my video saved?</summary>
+            <p class="font-body text-body-md text-on-surface-variant mt-gutter-sm text-pretty" data-design-text-token="body-md">
+              No. Your video is never saved or sent anywhere. Everything stays right here on this computer.
+            </p>
+          </details>
+
+          <details class="bg-surface-container border border-outline-variant rounded-xl p-gutter-lg" open>
+            <summary class="font-title text-title-md text-on-surface cursor-pointer">Which words does Sanket know?</summary>
+            <div class="flex flex-wrap gap-gutter-xs mt-gutter-md">
+              <span class="bg-surface-container-high border border-outline-variant px-gutter-md py-gutter-xs rounded-full font-label text-label-md text-on-surface">Always</span>
+              <span class="bg-surface-container-high border border-outline-variant px-gutter-md py-gutter-xs rounded-full font-label text-label-md text-on-surface">Build</span>
+              <span class="bg-surface-container-high border border-outline-variant px-gutter-md py-gutter-xs rounded-full font-label text-label-md text-on-surface">Forever</span>
+              <span class="bg-surface-container-high border border-outline-variant px-gutter-md py-gutter-xs rounded-full font-label text-label-md text-on-surface">Hello</span>
+              <span class="bg-surface-container-high border border-outline-variant px-gutter-md py-gutter-xs rounded-full font-label text-label-md text-on-surface">Love</span>
+              <span class="bg-surface-container-high border border-outline-variant px-gutter-md py-gutter-xs rounded-full font-label text-label-md text-on-surface">Me</span>
+              <span class="bg-surface-container-high border border-outline-variant px-gutter-md py-gutter-xs rounded-full font-label text-label-md text-on-surface">My</span>
+              <span class="bg-surface-container-high border border-outline-variant px-gutter-md py-gutter-xs rounded-full font-label text-label-md text-on-surface">Name</span>
+              <span class="bg-surface-container-high border border-outline-variant px-gutter-md py-gutter-xs rounded-full font-label text-label-md text-on-surface">Project</span>
+              <span class="bg-surface-container-high border border-outline-variant px-gutter-md py-gutter-xs rounded-full font-label text-label-md text-on-surface">Team</span>
+              <span class="bg-surface-container-high border border-outline-variant px-gutter-md py-gutter-xs rounded-full font-label text-label-md text-on-surface">Thank you</span>
+              <span class="bg-surface-container-high border border-outline-variant px-gutter-md py-gutter-xs rounded-full font-label text-label-md text-on-surface">We</span>
+              <span class="bg-surface-container-high border border-outline-variant px-gutter-md py-gutter-xs rounded-full font-label text-label-md text-on-surface">You</span>
+            </div>
+          </details>
+
+          <details class="bg-surface-container border border-outline-variant rounded-xl p-gutter-lg">
+            <summary class="font-title text-title-md text-on-surface cursor-pointer">Why does it mix up some letters?</summary>
+            <p class="font-body text-body-md text-on-surface-variant mt-gutter-sm text-pretty" data-design-text-token="body-md">
+              Some letters look very similar from the front, such as S, T, N, E, and A. Hold your hand clearly and steady, or pick from the &#34;Did you mean?&#34; suggestions.
+            </p>
+          </details>
+        </div>
+      </section>
+
+      <!-- What Sanket can and can't do -->
+      <section class="bg-surface-container border border-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md">
+        <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">What Sanket can and can&#39;t do</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+          <div class="bg-surface-container-low rounded-lg p-gutter-md border border-outline-variant">
+            <h3 class="font-title text-title-md text-on-surface mb-gutter-xs" data-design-text-token="title-md">Small vocabulary</h3>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Works with spelled letters and 13 everyday words.</p>
+          </div>
+          <div class="bg-surface-container-low rounded-lg p-gutter-md border border-outline-variant">
+            <h3 class="font-title text-title-md text-on-surface mb-gutter-xs" data-design-text-token="title-md">Needs good light</h3>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Works best when your hand is well lit against a plain wall.</p>
+          </div>
+          <div class="bg-surface-container-low rounded-lg p-gutter-md border border-outline-variant">
+            <h3 class="font-title text-title-md text-on-surface mb-gutter-xs" data-design-text-token="title-md">Helpful prototype</h3>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Built for quick everyday chats, not to replace human interpreters.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Collapsed "For the curious: how well does it work?" -->
+      <details class="bg-surface-container border border-outline-variant rounded-xl p-gutter-lg">
+        <summary class="font-title text-title-lg text-on-surface cursor-pointer">For the curious: how well does it work?</summary>
+        <div class="mt-gutter-lg flex flex-col gap-gutter-md">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+            <div class="bg-surface-container-low border border-outline-variant rounded-lg p-gutter-md">
+              <p class="font-headline text-headline-lg text-primary" data-design-text-token="headline-lg">9 out of 10</p>
+              <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Reads our 13 words correctly about 9 times out of 10 in tests.</p>
+            </div>
+            <div class="bg-surface-container-low border border-outline-variant rounded-lg p-gutter-md">
+              <p class="font-headline text-headline-lg text-primary" data-design-text-token="headline-lg">26 letters</p>
+              <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Recognizes fingerspelled A–Z letters in clear, steady lighting.</p>
+            </div>
+            <div class="bg-surface-container-low border border-outline-variant rounded-lg p-gutter-md">
+              <p class="font-headline text-headline-lg text-secondary" data-design-text-token="headline-lg">Under 1 sec</p>
+              <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Responds quickly right on your laptop without sending video online.</p>
+            </div>
+          </div>
+          <p class="font-body text-body-md text-on-surface-variant text-pretty" data-design-text-token="body-md">
+            Sanket was trained on thousands of everyday hand-shape examples so it can recognize common letters and words right inside your browser.
+          </p>
+        </div>
+      </details>
+
+      <!-- Privacy & Team Credits -->
+      <footer class="bg-surface-container-low border border-outline-variant rounded-xl p-gutter-lg flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-title-lg text-primary" aria-hidden="true">lock</span>
+          <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">
+            Privacy: Your camera feed stays on your device and is never recorded or stored.
+          </p>
+        </div>
+        <p class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">
+          Built by Team 8 · Tarun &amp; teammates
+        </p>
+      </footer>
+    </main>
+  </div>
+
+
+</body></html>

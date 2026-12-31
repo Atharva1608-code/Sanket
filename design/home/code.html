@@ -1,0 +1,264 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home — Sanket</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#4FDBC8',
+        'on-primary': '#003731',
+        'primary-container': '#14B8A6',
+        'on-primary-container': '#00201C',
+        'secondary': '#FFB95F',
+        'on-secondary': '#2A1700',
+        'secondary-container': '#EE9800',
+        'on-secondary-container': '#2A1700',
+        'error': '#FF8796',
+        'on-error': '#400010',
+        'error-container': '#67001F',
+        'on-error-container': '#FFDADC',
+        'background': '#0C1321',
+        'on-background': '#FFFFFF',
+        'surface': '#0C1321',
+        'surface-dim': '#070E1C',
+        'surface-bright': '#323949',
+        'surface-container-lowest': '#070E1C',
+        'surface-container-low': '#151B2A',
+        'surface-container': '#19202E',
+        'surface-container-high': '#232A39',
+        'surface-container-highest': '#2E3544',
+        'on-surface': '#FFFFFF',
+        'surface-variant': '#263330',
+        'on-surface-variant': '#C0C6DA',
+        'outline': '#859490',
+        'outline-variant': '#2E3544',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Wix Madefor Display"', 'sans-serif'],
+        'headline': ['"Wix Madefor Display"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '64px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'display-md': ['48px', { lineHeight: '56px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'progress-fill': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'progress-fill': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'progress-fill': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body">
+  <div class="min-h-[1024px] flex bg-surface text-on-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Persistent Left Sidebar -->
+    <aside class="w-72 shrink-0 min-h-[1024px] bg-surface-container-low border-r border-outline-variant p-gutter-lg flex flex-col justify-between gap-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-gutter-lg">
+        <a href="../home/Home.html" class="flex items-center gap-gutter-md rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <div class="w-11 h-11 rounded-lg bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">waving_hand</span>
+          </div>
+          <div>
+            <span class="block font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Sanket</span>
+            <span class="block font-label text-label-md text-primary" data-design-text-token="label-md">Sign in. Words out.</span>
+          </div>
+        </a>
+
+        <nav aria-label="Main navigation" class="flex flex-col gap-gutter-xs">
+          <a href="../home/Home.html" aria-current="page" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md bg-primary text-on-primary font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+            <span data-design-text-token="label-lg">Home</span>
+          </a>
+          <a href="../sign-to-text/SignToText.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">videocam</span>
+            <span data-design-text-token="label-lg">Sign to Text</span>
+          </a>
+          <a href="../text-to-sign/TextToSign.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">chat</span>
+            <span data-design-text-token="label-lg">Text to Sign</span>
+          </a>
+          <a href="../team-intro/TeamIntro.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">groups</span>
+            <span data-design-text-token="label-lg">Team Intro</span>
+          </a>
+          <a href="../help-about/HelpAndAbout.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">help</span>
+            <span data-design-text-token="label-lg">Help &amp; About</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex flex-col gap-gutter-md">
+        <div class="bg-surface-container rounded-lg p-gutter-md border border-outline-variant flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-title-md text-on-surface-variant" aria-hidden="true">videocam_off</span>
+          <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Camera is off</span>
+        </div>
+
+        <div class="flex items-start gap-gutter-sm text-on-surface-variant">
+          <span class="material-symbols-outlined text-title-md text-primary shrink-0" aria-hidden="true">lock</span>
+          <p class="font-body text-label-md text-on-surface-variant text-pretty" data-design-text-token="label-md">
+            Your video is never saved. Everything stays on this computer.
+          </p>
+        </div>
+
+        <p class="font-body text-label-sm text-on-surface-variant border-t border-outline-variant pt-gutter-md text-pretty" data-design-text-token="label-sm">
+          Sanket is an assistive prototype. It does not replace human interpreters.
+        </p>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 p-page-margin max-w-5xl mx-auto flex flex-col justify-center gap-section">
+      <!-- Warm Welcome -->
+      <header class="flex flex-col gap-gutter-md max-w-2xl">
+        <h1 class="font-headline text-display-md text-on-surface text-balance" data-design-text-token="display-md">
+          Sign in. Words out.
+        </h1>
+        <p class="font-body text-body-lg text-on-surface-variant text-pretty" data-design-text-token="body-lg">
+          A friendly helper for everyday conversations in American Sign Language—show a sign to read or hear it, or type a message to see it signed back.
+        </p>
+      </header>
+
+      <!-- Three Large Choice Cards -->
+      <section aria-label="Choose what to do" class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+        <!-- COMPONENT: card-interactive -->
+        <a href="../sign-to-text/SignToText.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="h-full bg-surface-container border border-outline-variant rounded-xl p-gutter-lg shadow-lg flex flex-col justify-between gap-gutter-lg transition-colors duration-state-change hover:bg-surface-container-high hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
+          <div class="flex flex-col gap-gutter-md">
+            <div class="w-14 h-14 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+              <span class="material-symbols-outlined text-headline-lg" aria-hidden="true">videocam</span>
+            </div>
+            <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Sign to Text</h2>
+            <p class="font-body text-body-md text-on-surface-variant text-pretty" data-design-text-token="body-md">
+              Sign in front of your camera and read or hear what you said.
+            </p>
+          </div>
+          <span class="inline-flex items-center gap-gutter-xs font-label text-label-lg text-primary" data-design-text-token="label-lg">
+            <span>Open camera</span>
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+          </span>
+        </a>
+
+        <!-- COMPONENT: card-interactive -->
+        <a href="../text-to-sign/TextToSign.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="h-full bg-surface-container border border-outline-variant rounded-xl p-gutter-lg shadow-lg flex flex-col justify-between gap-gutter-lg transition-colors duration-state-change hover:bg-surface-container-high hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
+          <div class="flex flex-col gap-gutter-md">
+            <div class="w-14 h-14 rounded-lg bg-surface-container-high flex items-center justify-center text-secondary">
+              <span class="material-symbols-outlined text-headline-lg" aria-hidden="true">chat</span>
+            </div>
+            <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Text to Sign</h2>
+            <p class="font-body text-body-md text-on-surface-variant text-pretty" data-design-text-token="body-md">
+              Type a message and see it signed.
+            </p>
+          </div>
+          <span class="inline-flex items-center gap-gutter-xs font-label text-label-lg text-primary" data-design-text-token="label-lg">
+            <span>Type a message</span>
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+          </span>
+        </a>
+
+        <!-- COMPONENT: card-interactive -->
+        <a href="../team-intro/TeamIntro.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="h-full bg-surface-container border border-outline-variant rounded-xl p-gutter-lg shadow-lg flex flex-col justify-between gap-gutter-lg transition-colors duration-state-change hover:bg-surface-container-high hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface">
+          <div class="flex flex-col gap-gutter-md">
+            <div class="w-14 h-14 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+              <span class="material-symbols-outlined text-headline-lg" aria-hidden="true">waving_hand</span>
+            </div>
+            <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Team Intro</h2>
+            <p class="font-body text-body-md text-on-surface-variant text-pretty" data-design-text-token="body-md">
+              Watch Sanket introduce our team.
+            </p>
+          </div>
+          <span class="inline-flex items-center gap-gutter-xs font-label text-label-lg text-primary" data-design-text-token="label-lg">
+            <span>Meet the team</span>
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+          </span>
+        </a>
+      </section>
+
+      <!-- Simple 3-Step Strip -->
+      <section aria-label="How it works" class="bg-surface-container border border-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg">
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-10 h-10 rounded-full bg-surface-container-high text-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-title-lg" aria-hidden="true">front_hand</span>
+            </div>
+            <p class="font-body text-body-md text-on-surface" data-design-text-token="body-md">1. Show your hand to the camera.</p>
+          </div>
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-10 h-10 rounded-full bg-surface-container-high text-secondary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-title-lg" aria-hidden="true">check_circle</span>
+            </div>
+            <p class="font-body text-body-md text-on-surface" data-design-text-token="body-md">2. Sanket reads your sign.</p>
+          </div>
+          <div class="flex items-center gap-gutter-md">
+            <div class="w-10 h-10 rounded-full bg-surface-container-high text-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-title-lg" aria-hidden="true">volume_up</span>
+            </div>
+            <p class="font-body text-body-md text-on-surface" data-design-text-token="body-md">3. Read it or hear it.</p>
+          </div>
+        </div>
+      </section>
+
+      <div>
+        <a href="../help-about/HelpAndAbout.html" class="inline-flex items-center gap-gutter-sm font-label text-label-lg text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">lightbulb</span>
+          <span data-design-text-token="label-lg">New here? Read the quick tips</span>
+        </a>
+      </div>
+    </main>
+  </div>
+
+
+</body></html>

@@ -1,0 +1,299 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Team Intro — Sanket</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#4FDBC8',
+        'on-primary': '#003731',
+        'primary-container': '#14B8A6',
+        'on-primary-container': '#00201C',
+        'secondary': '#FFB95F',
+        'on-secondary': '#2A1700',
+        'secondary-container': '#EE9800',
+        'on-secondary-container': '#2A1700',
+        'error': '#FF8796',
+        'on-error': '#400010',
+        'error-container': '#67001F',
+        'on-error-container': '#FFDADC',
+        'background': '#0C1321',
+        'on-background': '#FFFFFF',
+        'surface': '#0C1321',
+        'surface-dim': '#070E1C',
+        'surface-bright': '#323949',
+        'surface-container-lowest': '#070E1C',
+        'surface-container-low': '#151B2A',
+        'surface-container': '#19202E',
+        'surface-container-high': '#232A39',
+        'surface-container-highest': '#2E3544',
+        'on-surface': '#FFFFFF',
+        'surface-variant': '#263330',
+        'on-surface-variant': '#C0C6DA',
+        'outline': '#859490',
+        'outline-variant': '#2E3544',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Wix Madefor Display"', 'sans-serif'],
+        'headline': ['"Wix Madefor Display"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '64px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'display-md': ['48px', { lineHeight: '56px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-sm': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'progress-fill': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'progress-fill': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'progress-fill': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    @keyframes gentleWave {
+      0%, 100% { transform: rotate(-4deg); }
+      50% { transform: rotate(6deg); }
+    }
+    .wave-animate { animation: gentleWave 1.6s ease-in-out infinite; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body">
+  <div class="min-h-[1024px] flex bg-surface text-on-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Persistent Left Sidebar -->
+    <aside class="w-72 shrink-0 min-h-[1024px] bg-surface-container-low border-r border-outline-variant p-gutter-lg flex flex-col justify-between gap-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-gutter-lg">
+        <a href="../home/Home.html" class="flex items-center gap-gutter-md rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <div class="w-11 h-11 rounded-lg bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">waving_hand</span>
+          </div>
+          <div>
+            <span class="block font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Sanket</span>
+            <span class="block font-label text-label-md text-primary" data-design-text-token="label-md">Sign in. Words out.</span>
+          </div>
+        </a>
+
+        <nav aria-label="Main navigation" class="flex flex-col gap-gutter-xs">
+          <a href="../home/Home.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+            <span data-design-text-token="label-lg">Home</span>
+          </a>
+          <a href="../sign-to-text/SignToText.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">videocam</span>
+            <span data-design-text-token="label-lg">Sign to Text</span>
+          </a>
+          <a href="../text-to-sign/TextToSign.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">chat</span>
+            <span data-design-text-token="label-lg">Text to Sign</span>
+          </a>
+          <a href="../team-intro/TeamIntro.html" aria-current="page" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md bg-primary text-on-primary font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">groups</span>
+            <span data-design-text-token="label-lg">Team Intro</span>
+          </a>
+          <a href="../help-about/HelpAndAbout.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">help</span>
+            <span data-design-text-token="label-lg">Help &amp; About</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex flex-col gap-gutter-md">
+        <div class="bg-surface-container rounded-lg p-gutter-md border border-outline-variant flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-title-md text-on-surface-variant" aria-hidden="true">videocam_off</span>
+          <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Camera is off</span>
+        </div>
+
+        <div class="flex items-start gap-gutter-sm text-on-surface-variant">
+          <span class="material-symbols-outlined text-title-md text-primary shrink-0" aria-hidden="true">lock</span>
+          <p class="font-body text-label-md text-on-surface-variant text-pretty" data-design-text-token="label-md">
+            Your video is never saved. Everything stays on this computer.
+          </p>
+        </div>
+
+        <p class="font-body text-label-sm text-on-surface-variant border-t border-outline-variant pt-gutter-md text-pretty" data-design-text-token="label-sm">
+          Sanket is an assistive prototype. It does not replace human interpreters.
+        </p>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 p-page-margin max-w-5xl mx-auto flex flex-col gap-gutter-lg">
+      <header class="flex flex-col gap-gutter-xs">
+        <h1 class="font-headline text-headline-lg text-on-surface" data-design-text-token="headline-lg">Meet Sanket</h1>
+        <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">
+          Follow along as Sanket signs our team introduction, step by step.
+        </p>
+      </header>
+
+      <!-- Horizontal Step Tracker -->
+      <section aria-label="Introduction steps" class="bg-surface-container border border-outline-variant rounded-xl p-gutter-lg">
+        <div id="intro-steps" class="flex flex-wrap items-center gap-gutter-sm">
+          <button type="button" data-step="0" class="intro-step inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-variant text-primary border border-primary font-label text-label-md">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+            <span>HELLO</span>
+          </button>
+          <button type="button" data-step="1" class="intro-step inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-variant text-primary border border-primary font-label text-label-md">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+            <span>MY</span>
+          </button>
+          <button type="button" data-step="2" class="intro-step inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-variant text-primary border border-primary font-label text-label-md">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+            <span>NAME</span>
+          </button>
+          <button type="button" data-step="3" class="intro-step inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-primary text-on-primary font-label text-label-md">
+            <span>T-A-R-U-N</span>
+          </button>
+          <button type="button" data-step="4" class="intro-step inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant font-label text-label-md">
+            <span>TEAM</span>
+          </button>
+          <button type="button" data-step="5" class="intro-step inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant font-label text-label-md">
+            <span>8</span>
+          </button>
+          <button type="button" data-step="6" class="intro-step inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant font-label text-label-md">
+            <span>WE</span>
+          </button>
+          <button type="button" data-step="7" class="intro-step inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant font-label text-label-md">
+            <span>BUILD</span>
+          </button>
+          <button type="button" data-step="8" class="intro-step inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant font-label text-label-md">
+            <span>PROJECT</span>
+          </button>
+          <button type="button" data-step="9" class="intro-step inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant font-label text-label-md">
+            <span>S-A-N-K-E-T</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Big "Now sign this" Tile -->
+      <section class="bg-surface-container border border-outline-variant rounded-xl p-gutter-xl shadow-lg flex flex-col items-center text-center gap-gutter-lg">
+        <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-container-high text-secondary font-label text-label-md" data-design-text-token="label-md">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">waving_hand</span>
+          <span>Now sign this</span>
+        </span>
+
+        <div class="w-40 h-40 rounded-xl bg-surface-container-low border border-outline-variant flex items-center justify-center">
+          <svg viewBox="0 0 100 100" class="w-28 h-28 text-primary wave-animate" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M32 56V28a5 5 0 0 1 10 0v18m0-22a5 5 0 0 1 10 0v22m0-18a5 5 0 0 1 10 0v18m0-10a5 5 0 0 1 10 0v22c0 15-10 24-24 24h-6c-12 0-20-8-22-18l-5-14a5 5 0 0 1 9-5l6 10"></path>
+          </svg>
+        </div>
+
+        <p id="now-sign-word" class="font-headline text-display-lg text-on-surface" data-design-text-token="display-lg">T-A-R-U-N</p>
+
+        <!-- Sentence Building Underneath -->
+        <div class="w-full max-w-2xl bg-surface-container-low border border-outline-variant rounded-lg p-gutter-lg">
+          <p class="font-body text-body-lg text-on-surface text-pretty" data-design-text-token="body-lg">
+            Hello, my name is Tarun, from team 8. We built the project Sanket.
+          </p>
+        </div>
+
+        <!-- Two Action Buttons -->
+        <div class="flex flex-wrap items-center justify-center gap-gutter-md">
+          <button id="btn-watch-intro" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-sm bg-primary text-on-primary px-gutter-xl py-gutter-md rounded-md font-label text-label-lg hover:bg-primary-container hover:text-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">play_arrow</span>
+            <span data-design-text-token="label-lg">Watch the introduction (signs and voice)</span>
+          </button>
+
+          <a href="../sign-to-text/SignToText.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center gap-gutter-sm bg-surface-container-high text-on-surface border border-outline-variant px-gutter-xl py-gutter-md rounded-md font-label text-label-lg hover:bg-surface-container-highest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">videocam</span>
+            <span data-design-text-token="label-lg">Try it yourself with the camera</span>
+          </a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const steps = ['HELLO','MY','NAME','T-A-R-U-N','TEAM','8','WE','BUILD','PROJECT','S-A-N-K-E-T'];
+      const btns = document.querySelectorAll('.intro-step');
+      const nowWord = document.getElementById('now-sign-word');
+      let current = 3;
+
+      function renderSteps(activeIdx) {
+        current = activeIdx;
+        nowWord.textContent = steps[activeIdx];
+        btns.forEach((btn, i) => {
+          if (i < activeIdx) {
+            btn.className = 'intro-step inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-variant text-primary border border-primary font-label text-label-md';
+            btn.innerHTML = `<span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span><span>${steps[i]}</span>`;
+          } else if (i === activeIdx) {
+            btn.className = 'intro-step inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-primary text-on-primary font-label text-label-md';
+            btn.innerHTML = `<span>${steps[i]}</span>`;
+          } else {
+            btn.className = 'intro-step inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant font-label text-label-md';
+            btn.innerHTML = `<span>${steps[i]}</span>`;
+          }
+        });
+      }
+
+      btns.forEach((btn, idx) => btn.addEventListener('click', () => renderSteps(idx)));
+      document.getElementById('btn-watch-intro').addEventListener('click', () => {
+        let idx = 0;
+        renderSteps(0);
+        const timer = setInterval(() => {
+          idx += 1;
+          if (idx >= steps.length) {
+            clearInterval(timer);
+          } else {
+            renderSteps(idx);
+          }
+        }, 900);
+      });
+    })();
+  </script>
+
+
+</body></html>
