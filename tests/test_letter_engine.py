@@ -8,7 +8,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from sanket.engine.camera import CameraWorker, FakeCamera, encode_frame_jpeg_b64
+from sanket.engine.camera import (
+    CameraWorker,
+    FakeCamera,
+    LocalMjpegServer,
+    encode_frame_jpeg_b64,
+    encode_frame_jpeg_bytes,
+)
 from sanket.engine.letter_engine import LetterEngine
 from sanket.engine.speech import Speaker
 
@@ -170,3 +176,43 @@ def test_encode_frame_jpeg_b64() -> None:
     # JPEG magic bytes: FF D8 FF
     assert raw[:3] == b"\xff\xd8\xff"
     assert len(raw) > 200
+
+
+def test_local_mjpeg_server_streams_frames_and_404s_other_paths() -> None:
+    """LocalMjpegServer serves valid multipart JPEG frames strictly on 127.0.0.1."""
+    import urllib.error
+    import urllib.request
+
+    frame = np.zeros((100, 120, 3), dtype=np.uint8)
+    frame[:, :60, 1] = 200
+    cam = FakeCamera([frame] * 5)
+    worker = CameraWorker()
+    server = LocalMjpegServer(worker)
+    port = server.start()
+    try:
+        # Unknown path returns 404
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/secret", timeout=2.0)
+            raise AssertionError("Expected 404 for unknown path")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 404
+
+        ok, err = worker.start(
+            owner="mjpeg_test",
+            process_fn=lambda f: f,
+            jpeg_fn=lambda f: encode_frame_jpeg_bytes(f, quality=75),
+            camera_factory=lambda: cam,
+        )
+        assert ok and err is None
+        url = server.stream_url(worker.stream_id)
+        assert url.startswith(f"http://127.0.0.1:{port}/stream.mjpg?t=")
+
+        with urllib.request.urlopen(url, timeout=3.0) as resp:
+            ctype = resp.headers.get("Content-Type", "")
+            assert "multipart/x-mixed-replace" in ctype
+            chunk = resp.read(4096)
+        assert b"Content-Type: image/jpeg" in chunk
+        assert b"\xff\xd8\xff" in chunk
+    finally:
+        worker.stop()
+        server.stop()

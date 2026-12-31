@@ -5,7 +5,7 @@ from pathlib import Path
 import streamlit as st
 
 from sanket.config import DEFAULT_LETTER_MODEL_DIR, DEMO_KNOWN_NAMES
-from sanket.engine.camera import CameraWorker
+from sanket.engine.camera import CameraWorker, LocalMjpegServer
 from sanket.engine.letter_engine import LetterEngine
 from sanket.engine.speech import Speaker
 
@@ -14,6 +14,14 @@ from sanket.engine.speech import Speaker
 def get_camera_worker() -> CameraWorker:
     """Return the single app-wide camera worker thread."""
     return CameraWorker()
+
+
+@st.cache_resource
+def get_mjpeg_server() -> LocalMjpegServer:
+    """Return the single localhost-only MJPEG streamer for live preview."""
+    server = LocalMjpegServer(get_camera_worker())
+    server.start()
+    return server
 
 
 @st.cache_resource

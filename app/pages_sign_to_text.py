@@ -6,9 +6,15 @@ from pathlib import Path
 
 import streamlit as st
 
-from runtime import get_camera_worker, get_letter_engine, get_speaker, stop_camera_worker
+from runtime import (
+    get_camera_worker,
+    get_letter_engine,
+    get_mjpeg_server,
+    get_speaker,
+    stop_camera_worker,
+)
 from sanket.config import DEFAULT_LETTER_MODEL_DIR, DEMO_KNOWN_NAMES, PROJECT_ROOT
-from sanket.engine.camera import encode_frame_jpeg_b64
+from sanket.engine.camera import encode_frame_jpeg_bytes
 from ui import certainty_label, render_chip
 
 
@@ -33,21 +39,21 @@ def _launch_live_window(model_dir: Path) -> tuple[bool, str]:
         return False, f"We couldn't open the live window ({exc})."
 
 
-def _render_preview_html(frame_rgb) -> str:
-    """Embed the frame inline as a JPEG data URI so browser refreshes never break."""
-    b64 = encode_frame_jpeg_b64(frame_rgb, quality=75)
+def _render_live_stream_html(stream_url: str) -> str:
+    """Render a native browser MJPEG stream mounted once outside any fragment."""
     return (
         '<div style="border-radius:18px; overflow:hidden; background:#151B2A; '
-        'border:1px solid #2E3544; line-height:0;">'
-        f'<img src="data:image/jpeg;base64,{b64}" alt="Live camera preview" '
+        'border:1px solid #2E3544; line-height:0; min-height:300px; '
+        'display:flex; align-items:center; justify-content:center;">'
+        f'<img src="{stream_url}" alt="Live camera preview" '
         'style="width:100%; max-height:420px; object-fit:contain; display:block;" />'
         "</div>"
     )
 
 
-@st.fragment(run_every=0.12)
-def _render_live_letter_panel(model_dir_str: str, show_details: bool) -> None:
-    """Periodically pull the latest frame & decoder state from the background worker."""
+@st.fragment(run_every=0.25)
+def _render_live_status_panel(model_dir_str: str, show_details: bool) -> None:
+    """Lightweight polling fragment for text, chips, and Hold steady bar only."""
     worker = get_camera_worker()
     engine = get_letter_engine(model_dir_str)
     state = worker.latest_state
@@ -55,89 +61,74 @@ def _render_live_letter_panel(model_dir_str: str, show_details: bool) -> None:
     if err:
         st.markdown(render_chip(f"⚠ {err}", "coral"), unsafe_allow_html=True)
 
-    col_cam, col_out = st.columns([1.15, 1.0], gap="large")
+    snap = engine.snapshot_text()
+    raw_text = state.raw_text if state is not None else snap["raw_text"]
+    snapped_text = state.snapped_text if state is not None else snap["snapped_text"]
+    snap_rule = state.snap_rule if state is not None else snap["snap_rule"]
+    display_text = raw_text if raw_text else "…"
 
-    with col_cam:
-        if state is not None:
-            st.markdown(_render_preview_html(state.preview_rgb), unsafe_allow_html=True)
-        else:
-            st.markdown(
-                '<div class="sanket-card" style="text-align:center; padding:64px 24px;">'
-                '<div style="font-size:44px; margin-bottom:10px;">👋</div>'
-                '<div style="font-size:17px; color:#C0C6DA;">Starting your camera…</div>'
-                '<div style="font-size:13px; color:#8E97B0; margin-top:6px;">'
-                "If this takes more than a few seconds, check other camera apps or press Stop and try again."
-                "</div></div>",
-                unsafe_allow_html=True,
-            )
-
-        if state is not None:
-            if state.accepted_letter:
-                chip = render_chip(f"✓ Letter {state.accepted_letter} added", "teal")
-            elif state.hand_present:
-                chip = render_chip("✓ I can see your hand", "teal")
-            else:
-                chip = render_chip("✋ Show your hand to the camera", "amber")
-            st.markdown(chip, unsafe_allow_html=True)
-
-            st.markdown(
-                '<div style="font-size:13px; color:#C0C6DA; margin-top:10px; margin-bottom:4px;">'
-                "Hold steady</div>",
-                unsafe_allow_html=True,
-            )
-            st.progress(float(state.stability))
-            if show_details:
-                st.caption(
-                    f"FPS: `{state.fps:.1f}` · Handedness: `{state.handedness or '—'}` · "
-                    f"Variant: `{engine.classifier.feature_variant}`"
-                )
-        else:
-            st.progress(0.0)
-
-    with col_out:
-        snap = engine.snapshot_text()
-        raw_text = state.raw_text if state is not None else snap["raw_text"]
-        snapped_text = state.snapped_text if state is not None else snap["snapped_text"]
-        snap_rule = state.snap_rule if state is not None else snap["snap_rule"]
-        display_text = raw_text if raw_text else "…"
-
-        suggestion_html = ""
-        if snap["snap_enabled"] and snap_rule != "none" and snapped_text != raw_text:
-            suggestion_html = (
-                f'<div style="color:#FFB95F; font-size:16px; margin-top:6px;">'
-                f"💡 Did you mean <b>{snapped_text}</b>?</div>"
-            )
-        helper_badge = (
-            '<span style="color:#FFB95F; font-size:13px;">✨ Name Helper active</span>'
-            if snap["snap_enabled"]
-            else '<span style="color:#8E97B0; font-size:13px;">Name Helper off</span>'
+    suggestion_html = ""
+    if snap["snap_enabled"] and snap_rule != "none" and snapped_text != raw_text:
+        suggestion_html = (
+            f'<div style="color:#FFB95F; font-size:16px; margin-top:6px;">'
+            f"💡 Did you mean <b>{snapped_text}</b>?</div>"
         )
-        st.markdown(
-            f'<div class="sanket-card">'
-            f'<div style="display:flex; justify-content:space-between; margin-bottom:10px;">'
-            f'<span style="font-size:14px; color:#C0C6DA;">What I see</span>{helper_badge}</div>'
-            f'<div style="font-family:Wix Madefor Display, sans-serif; font-size:44px; '
-            f'font-weight:700; letter-spacing:2px; min-height:58px;">{display_text}</div>'
-            f"{suggestion_html}"
-            f"</div>",
-            unsafe_allow_html=True,
-        )
+    helper_badge = (
+        '<span style="color:#FFB95F; font-size:13px;">✨ Name Helper active</span>'
+        if snap["snap_enabled"]
+        else '<span style="color:#8E97B0; font-size:13px;">Name Helper off</span>'
+    )
+    st.markdown(
+        f'<div class="sanket-card">'
+        f'<div style="display:flex; justify-content:space-between; margin-bottom:10px;">'
+        f'<span style="font-size:14px; color:#C0C6DA;">What I see</span>{helper_badge}</div>'
+        f'<div style="font-family:Wix Madefor Display, sans-serif; font-size:44px; '
+        f'font-weight:700; letter-spacing:2px; min-height:58px;">{display_text}</div>'
+        f"{suggestion_html}"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
 
-        # Friendly "Did you mean?" row replacing raw top-3 probabilities
-        st.markdown(
-            '<div style="font-size:14px; color:#C0C6DA; margin-bottom:4px;">Did you mean?</div>',
-            unsafe_allow_html=True,
-        )
-        if state is not None and state.top3:
-            chips = []
-            for rank, (lbl, prob) in enumerate(state.top3):
-                level = certainty_label(prob)
-                variant = "teal" if (rank == 0 and level == "very sure") else ("amber" if level == "fairly sure" else "default")
-                text = f"{lbl} · {level}" if not show_details else f"{lbl} · {level} ({prob * 100:.0f}%)"
-                chips.append(render_chip(text, variant))
-            st.markdown("".join(chips), unsafe_allow_html=True)
+    if state is not None:
+        if state.accepted_letter:
+            chip = render_chip(f"✓ Letter {state.accepted_letter} added", "teal")
+        elif state.hand_present:
+            chip = render_chip("✓ I can see your hand", "teal")
         else:
-            st.markdown(render_chip("Hold your hand steady to see guesses"), unsafe_allow_html=True)
+            chip = render_chip("✋ Show your hand to the camera", "amber")
+    else:
+        chip = render_chip("Starting your camera…")
+    st.markdown(chip, unsafe_allow_html=True)
+
+    st.markdown(
+        '<div style="font-size:13px; color:#C0C6DA; margin-top:10px; margin-bottom:4px;">'
+        "Hold steady</div>",
+        unsafe_allow_html=True,
+    )
+    st.progress(float(state.stability) if state is not None else 0.0)
+
+    # Friendly "Did you mean?" row replacing raw top-3 probabilities
+    st.markdown(
+        '<div style="font-size:14px; color:#C0C6DA; margin-top:10px; margin-bottom:4px;">'
+        "Did you mean?</div>",
+        unsafe_allow_html=True,
+    )
+    if state is not None and state.top3:
+        chips = []
+        for rank, (lbl, prob) in enumerate(state.top3):
+            level = certainty_label(prob)
+            variant = "teal" if (rank == 0 and level == "very sure") else ("amber" if level == "fairly sure" else "default")
+            text = f"{lbl} · {level}" if not show_details else f"{lbl} · {level} ({prob * 100:.0f}%)"
+            chips.append(render_chip(text, variant))
+        st.markdown("".join(chips), unsafe_allow_html=True)
+    else:
+        st.markdown(render_chip("Hold your hand steady to see guesses"), unsafe_allow_html=True)
+
+    if show_details and state is not None:
+        st.caption(
+            f"FPS: `{state.fps:.1f}` · Handedness: `{state.handedness or '—'}` · "
+            f"Variant: `{engine.classifier.feature_variant}`"
+        )
 
 
 def _render_letters_tab(show_details: bool) -> None:
@@ -171,7 +162,11 @@ def _render_letters_tab(show_details: bool) -> None:
             if st.button("▶ Start camera", key="letters_start", type="primary", use_container_width=True):
                 try:
                     engine = get_letter_engine(str(model_dir))
-                    ok, err_msg = worker.start(owner="letters", process_fn=engine.process)
+                    ok, err_msg = worker.start(
+                        owner="letters",
+                        process_fn=engine.process,
+                        jpeg_fn=lambda s: encode_frame_jpeg_bytes(s.preview_rgb, quality=75),
+                    )
                     if ok:
                         st.session_state["camera_active"] = True
                         st.session_state["letters_cam_error"] = None
@@ -203,7 +198,12 @@ def _render_letters_tab(show_details: bool) -> None:
     engine = get_letter_engine(str(model_dir)) if (is_this_active or "letters_engine_loaded" in st.session_state) else None
     if is_this_active:
         st.session_state["letters_engine_loaded"] = True
-        _render_live_letter_panel(str(model_dir), show_details)
+        stream_url = get_mjpeg_server().stream_url(worker.stream_id)
+        col_cam, col_out = st.columns([1.15, 1.0], gap="large")
+        with col_cam:
+            st.markdown(_render_live_stream_html(stream_url), unsafe_allow_html=True)
+        with col_out:
+            _render_live_status_panel(str(model_dir), show_details)
     else:
         col_cam, col_out = st.columns([1.15, 1.0], gap="large")
         with col_cam:
